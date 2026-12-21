@@ -487,81 +487,6 @@ class MainActivity : AppCompatActivity() {
         return String.format(Locale.US, "%.1f MB", mb)
     }
 
-    private class FileAdapter(
-        private val thumbsDir: File,
-        private val playlistMap: Map<String, String>,
-        private val onOpen: (File) -> Unit,
-        private val onPlaylist: (File) -> Unit,
-        private val onShare: (File) -> Unit,
-        private val onDelete: (File) -> Unit
-    ) : RecyclerView.Adapter<FileAdapter.VH>() {
-
-        private val items = mutableListOf<File>()
-
-        fun submitList(newItems: List<File>) {
-            items.clear()
-            items.addAll(newItems)
-            notifyDataSetChanged()
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-       
-
-
-private class VH(view: android.view.View) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view)
-}
-
-data class ArchiveItem(
-    val id: String,
-    val title: String,
-    val playlist: String = "General",
-    val uriString: String,
-    val coverUriString: String? = null
-)
-
-fun saveItems(prefs: android.content.SharedPreferences, items: List<ArchiveItem>) {
-    val array = org.json.JSONArray()
-    items.forEach { item ->
-        array.put(org.json.JSONObject().apply {
-            put("id", item.id)
-            put("title", item.title)
-            put("playlist", item.playlist)
-            put("uri", item.uriString)
-            put("cover", item.coverUriString ?: "")
-        })
-    }
-    prefs.edit().putString("archive_items", array.toString()).apply()
-}
-
-fun buildArchiveItem(
-    customName: String,
-    playlistName: String,
-    fileUri: android.net.Uri,
-    coverUri: android.net.Uri?
-): ArchiveItem {
-    val cleanTitle = customName.trim().ifEmpty {
-        fileUri.lastPathSegment ?: "Untitled"
-    }
-    val cleanPlaylist = playlistName.trim().ifEmpty { "General" }
-    return ArchiveItem(
-        id = java.util.UUID.randomUUID().toString(),
-        title = cleanTitle,
-        playlist = cleanPlaylist,
-        uriString = fileUri.toString(),
-        coverUriString = coverUri?.toString()
-    )
-}
-
-fun filterItemsSmart(items: List<ArchiveItem>, query: String): List<ArchiveItem> {
-    val q = query.trim().lowercase()
-    if (q.isEmpty()) return items
-    val keywords = q.split(Regex("\\s+")).filter { it.isNotBlank() }
-    return items.filter { item ->
-        val haystack = "${item.title} ${item.playlist}".lowercase()
-        keywords.any { kw -> haystack.contains(kw) }
-    }
-}
-
 class FileAdapter(
     private var items: List<ArchiveItem>,
     private val onClick: (ArchiveItem) -> Unit
@@ -592,4 +517,5 @@ class FileAdapter(
         items = newItems
         notifyDataSetChanged()
     }
+}
 }
