@@ -12,10 +12,33 @@ data class IndexedEntry(
     val ext: String
 )
 
-fun ArchiveIndexer.buildPromptContext(context: Context, currentPlaylist: String): String {
-    val entries = scan(context, currentPlaylist)
-    if (entries.isEmpty()) return "Arxiv bo'sh (0 ta fayl). Pleylist: $currentPlaylist."
-    val total = entries.sumOf { it.sizeBytes }
-    val list = entries.take(30).joinToString("\n") { "- ${it.name} [${it.playlist}, ${it.sizeBytes} B]" }
-    return "Pleylist: $currentPlaylist | Fayllar: ${entries.size} | Hajm: $total B\n$list"
+object ArchiveIndexer {
+    fun scan(context: Context, currentPlaylist: String = "Barchasi"): List<IndexedEntry> {
+        val out = mutableListOf<IndexedEntry>()
+        listOfNotNull(context.filesDir, context.getExternalFilesDir(null)).forEach { root ->
+            if (root.exists()) {
+                root.walkTopDown().maxDepth(4).filter { it.isFile && !it.name.startsWith(".") }.forEach { f ->
+                    val pl = f.parentFile?.name?.takeIf { it.isNotBlank() } ?: currentPlaylist
+                    out.add(
+                        IndexedEntry(
+                            f.name,
+                            pl,
+                            f.length(),
+                            Uri.fromFile(f).toString(),
+                            f.extension.lowercase(Locale.ROOT)
+                        )
+                    )
+                }
+            }
+        }
+        return out.distinctBy { "${it.playlist}:${it.name}" }
+    }
+
+    fun buildPromptContext(context: Context, currentPlaylist: String): String {
+        val entries = scan(context, currentPlaylist)
+        if (entries.isEmpty()) return "Arxiv bo'sh (0 ta fayl). Pleylist: $currentPlaylist."
+        val total = entries.sumOf { it.sizeBytes }
+        val list = entries.take(30).joinToString("\n") { "- ${it.name} [${it.playlist}, ${it.sizeBytes} B]" }
+        return "Pleylist: $currentPlaylist | Fayllar: ${entries.size} | Hajm: $total B\n$list"
+    }
 }
