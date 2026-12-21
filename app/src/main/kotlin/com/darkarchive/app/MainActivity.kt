@@ -510,3 +510,86 @@ class MainActivity : AppCompatActivity() {
 
 private class VH(view: android.view.View) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view)
 }
+
+data class ArchiveItem(
+    val id: String,
+    val title: String,
+    val playlist: String = "General",
+    val uriString: String,
+    val coverUriString: String? = null
+)
+
+fun saveItems(prefs: android.content.SharedPreferences, items: List<ArchiveItem>) {
+    val array = org.json.JSONArray()
+    items.forEach { item ->
+        array.put(org.json.JSONObject().apply {
+            put("id", item.id)
+            put("title", item.title)
+            put("playlist", item.playlist)
+            put("uri", item.uriString)
+            put("cover", item.coverUriString ?: "")
+        })
+    }
+    prefs.edit().putString("archive_items", array.toString()).apply()
+}
+
+fun buildArchiveItem(
+    customName: String,
+    playlistName: String,
+    fileUri: android.net.Uri,
+    coverUri: android.net.Uri?
+): ArchiveItem {
+    val cleanTitle = customName.trim().ifEmpty {
+        fileUri.lastPathSegment ?: "Untitled"
+    }
+    val cleanPlaylist = playlistName.trim().ifEmpty { "General" }
+    return ArchiveItem(
+        id = java.util.UUID.randomUUID().toString(),
+        title = cleanTitle,
+        playlist = cleanPlaylist,
+        uriString = fileUri.toString(),
+        coverUriString = coverUri?.toString()
+    )
+}
+
+fun filterItemsSmart(items: List<ArchiveItem>, query: String): List<ArchiveItem> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return items
+    val keywords = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+    return items.filter { item ->
+        val haystack = "${item.title} ${item.playlist}".lowercase()
+        keywords.any { kw -> haystack.contains(kw) }
+    }
+}
+
+class FileAdapter(
+    private var items: List<ArchiveItem>,
+    private val onClick: (ArchiveItem) -> Unit
+) : androidx.recyclerview.widget.RecyclerView.Adapter<FileAdapter.VH>() {
+
+    class VH(val view: android.view.View) :
+        androidx.recyclerview.widget.RecyclerView.ViewHolder(view) {
+        val title: android.widget.TextView = view.findViewById(android.R.id.text1)
+        val subtitle: android.widget.TextView = view.findViewById(android.R.id.text2)
+    }
+
+    override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int): VH {
+        val view = android.view.LayoutInflater.from(parent.context)
+            .inflate(android.R.layout.simple_list_item_2, parent, false)
+        return VH(view)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val item = items[position]
+        holder.title.text = item.title
+        holder.subtitle.text = item.playlist
+        holder.view.setOnClickListener { onClick(item) }
+    }
+
+    override fun getItemCount(): Int = items.size
+
+    fun submitList(newItems: List<ArchiveItem>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+}
