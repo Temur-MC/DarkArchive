@@ -507,4 +507,3 @@ class MainActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
        
 
-cd ~/DarkArchive && git add . && git commit -m "Add playlists, custom name and optional cover, Google AI search" && git push https://Temur-MC:TOKEN_REMOVED@github.com/Temur-MC/DarkArchive.git main
