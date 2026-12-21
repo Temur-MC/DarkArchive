@@ -41,4 +41,15 @@ object ArchiveIndexer {
         val list = entries.take(30).joinToString("\n") { "- ${it.name} [${it.playlist}, ${it.sizeBytes} B]" }
         return "Pleylist: $currentPlaylist | Fayllar: ${entries.size} | Hajm: $total B\n$list"
     }
+
+    fun findBestMatch(entries: List<IndexedEntry>, query: String): IndexedEntry? {
+        val q = query.lowercase(Locale.ROOT).trim()
+        if (q.isEmpty()) return null
+        return entries.firstOrNull { it.name.lowercase(Locale.ROOT) == q }
+            ?: entries.firstOrNull { it.name.lowercase(Locale.ROOT).contains(q) }
+            ?: entries.firstOrNull {
+                val words = q.split(" ", "_", "-", ".").filter { w -> w.length >= 2 }
+                words.any { w -> it.name.lowercase(Locale.ROOT).contains(w) || it.playlist.lowercase(Locale.ROOT).contains(w) }
+            }
+    }
 }

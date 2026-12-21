@@ -266,25 +266,30 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showGoogleAiDialog() {
-        val prefs = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE)
-        val apiKey = prefs.getString("gemini_key", "")?.trim().orEmpty()
-        if (apiKey.isEmpty()) {
-            showApiKeyDialog()
-            return
-        }
-
-        val input = EditText(this).apply {
-            hint = "Masalan: 'Modlar pleylistidagi faylni top' yoki 'save.txt'"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Google AI orqali qidirish")
-            .setView(input)
-            .setPositiveButton("So‘rash") { _, _ ->
-                val query = input.text.toString().trim()
-                if (query.isNotEmpty()) askGeminiForFile(apiKey, query)
+        val apiKey = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE).getString("gemini_key", "").orEmpty()
+        val indexed = ArchiveIndexer.scan(this, "Barchasi")
+        DarkAiAssistantDialog(
+            apiKeyProvider = { apiKey },
+            archiveContextProvider = { ArchiveIndexer.buildPromptContext(this, "Barchasi") },
+            onOpenFileByQuery = { query ->
+                val found = ArchiveIndexer.findBestMatch(indexed, query)
+                if (found != null) {
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(Uri.parse(found.uriString), "*/*")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(intent)
+                    } catch (_: Exception) {
+                        etSearch.setText(query)
+            Toast.makeText(this, "Qidiruv: $query", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    etSearch.setText(query)
+            Toast.makeText(this, "Qidiruv: $query", Toast.LENGTH_SHORT).show()
+                }
             }
-            .setNegativeButton("Bekor", null)
-            .show()
+        ).show(supportFragmentManager, "DarkAiAssistantDialog")
     }
 
     private fun askGeminiForFile(apiKey: String, query: String) {
