@@ -507,3 +507,6 @@ class MainActivity : AppCompatActivity() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
        
 
+
+private class VH(view: android.view.View) : androidx.recyclerview.widget.RecyclerView.ViewHolder(view)
+}
