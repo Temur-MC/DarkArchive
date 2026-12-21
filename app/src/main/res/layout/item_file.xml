@@ -6,11 +6,21 @@
     android:background="@drawable/bg_card_dark"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="10dp">
+
+    <ImageView
+        android:id="@+id/ivThumb"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
+        android:background="@drawable/bg_search_dark"
+        android:padding="4dp"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_dark_archive_fg" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -18,7 +28,7 @@
             android:id="@+id/tvFileName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:ellipsize="middle"
+            android:ellipsize="end"
             android:singleLine="true"
             android:text="file.txt"
             android:textColor="@color/text_primary"
@@ -30,40 +40,40 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:text="12 KB"
+            android:text="Pleylist: Barchasi • 0 B"
             android:textColor="@color/text_muted"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
     </LinearLayout>
+
+    <Button
+        android:id="@+id/btnPlaylist"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_marginEnd="5dp"
+        android:background="@drawable/bg_search_dark"
+        android:paddingHorizontal="8dp"
+        android:text="List"
+        android:textColor="@color/accent_neon"
+        android:textSize="11sp" />
 
     <Button
         android:id="@+id/btnShare"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
-        android:layout_marginEnd="6dp"
+        android:layout_marginEnd="5dp"
         android:background="@drawable/bg_search_dark"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="8dp"
         android:text="Ulash"
-        android:textColor="@color/accent_neon"
-        android:textSize="12sp" />
-
-    <Button
-        android:id="@+id/btnRename"
-        android:layout_width="wrap_content"
-        android:layout_height="34dp"
-        android:layout_marginEnd="6dp"
-        android:background="@drawable/bg_search_dark"
-        android:paddingHorizontal="10dp"
-        android:text="Nom"
         android:textColor="@color/text_primary"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 
     <Button
         android:id="@+id/btnDelete"
         android:layout_width="wrap_content"
         android:layout_height="34dp"
         android:background="@drawable/bg_search_dark"
-        android:paddingHorizontal="10dp"
+        android:paddingHorizontal="8dp"
         android:text="O‘chir"
         android:textColor="@color/danger_red"
-        android:textSize="12sp" />
+        android:textSize="11sp" />
 </LinearLayout>

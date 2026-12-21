@@ -1,7 +1,9 @@
 package com.darkarchive.app
 
 import android.app.AlertDialog
+import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -12,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -20,23 +23,54 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var archiveDir: File
+    private lateinit var thumbsDir: File
     private lateinit var adapter: FileAdapter
+
     private val allFiles = mutableListOf<File>()
+    private val playlists = mutableSetOf("Barchasi")
+    private var fileToPlaylist = mutableMapOf<String, String>()
+    private var selectedPlaylist = "Barchasi"
+
+    private var pendingFileUri: Uri? = null
+    private var pendingCoverUri: Uri? = null
+    private var pendingCustomName: String = ""
+    private var pendingPlaylistName: String = "Barchasi"
+    private var dialogCoverPreview: ImageView? = null
+    private var dialogNameInput: EditText? = null
 
     private lateinit var tvFileCount: TextView
     private lateinit var tvTotalSize: TextView
     private lateinit var tvEmpty: TextView
+    private lateinit var tvActivePlaylist: TextView
     private lateinit var etSearch: EditText
+    private lateinit var playlistChips: LinearLayout
 
     private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        uri?.let { importFile(it) }
+        uri?.let {
+            pendingFileUri = it
+            val defaultName = queryFileName(it) ?: "file_${System.currentTimeMillis()}"
+            dialogNameInput?.setText(defaultName)
+        }
+    }
+
+    private val pickCoverLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            pendingCoverUri = it
+            dialogCoverPreview?.setImageURI(it)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,30 +78,33 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         archiveDir = File(filesDir, "archive").apply { mkdirs() }
+        thumbsDir = File(filesDir, "thumbs").apply { mkdirs() }
+        loadMeta()
 
         tvFileCount = findViewById(R.id.tvFileCount)
         tvTotalSize = findViewById(R.id.tvTotalSize)
         tvEmpty = findViewById(R.id.tvEmpty)
+        tvActivePlaylist = findViewById(R.id.tvActivePlaylist)
         etSearch = findViewById(R.id.etSearch)
+        playlistChips = findViewById(R.id.playlistChips)
 
         val rvFiles = findViewById<RecyclerView>(R.id.rvFiles)
         rvFiles.layoutManager = LinearLayoutManager(this)
 
         adapter = FileAdapter(
+            thumbsDir = thumbsDir,
+            playlistMap = fileToPlaylist,
             onOpen = { openFile(it) },
+            onPlaylist = { showAssignPlaylistDialog(it) },
             onShare = { shareFile(it) },
-            onRename = { showRenameDialog(it) },
             onDelete = { deleteFile(it) }
         )
         rvFiles.adapter = adapter
 
-        findViewById<Button>(R.id.btnAddFile).setOnClickListener {
-            pickFileLauncher.launch("*/*")
-        }
-
-        findViewById<Button>(R.id.btnNewNote).setOnClickListener {
-            showNewNoteDialog()
-        }
+        findViewById<Button>(R.id.btnAddFile).setOnClickListener { showImportDialog() }
+        findViewById<Button>(R.id.btnNewPlaylist).setOnClickListener { showNewPlaylistDialog() }
+        findViewById<Button>(R.id.btnAskAi).setOnClickListener { showGoogleAiDialog() }
+        findViewById<Button>(R.id.btnAiKey).setOnClickListener { showApiKeyDialog() }
 
         findViewById<Button>(R.id.btnClearAll).setOnClickListener {
             if (allFiles.isEmpty()) return@setOnClickListener
@@ -76,6 +113,9 @@ class MainActivity : AppCompatActivity() {
                 .setMessage("Ombor ichidagi barcha fayllar o‘chirilsinmi?")
                 .setPositiveButton("Ha") { _, _ ->
                     allFiles.forEach { it.delete() }
+                    thumbsDir.listFiles()?.forEach { it.delete() }
+                    fileToPlaylist.clear()
+                    saveMeta()
                     refreshFiles()
                 }
                 .setNegativeButton("Bekor", null)
@@ -90,77 +130,260 @@ class MainActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        renderPlaylistChips()
         refreshFiles()
     }
 
-    private fun importFile(uri: Uri) {
-        val name = queryFileName(uri) ?: "file_${System.currentTimeMillis()}"
-        val dest = File(archiveDir, name)
-        contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(dest).use { output -> input.copyTo(output) }
-        }
-        Toast.makeText(this, "Saqlandi: $name", Toast.LENGTH_SHORT).show()
-        refreshFiles()
-    }
+    private fun showImportDialog() {
+        pendingFileUri = null
+        pendingCoverUri = null
+        pendingPlaylistName = if (selectedPlaylist == "Barchasi") "Barchasi" else selectedPlaylist
 
-    private fun queryFileName(uri: Uri): String? {
-        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (cursor.moveToFirst() && idx >= 0) {
-                return cursor.getString(idx)
-            }
-        }
-        return uri.lastPathSegment
-    }
-
-    private fun showNewNoteDialog() {
-        val container = LinearLayout(this).apply {
+        val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(40, 20, 40, 10)
         }
-        val etName = EditText(this).apply { hint = "Nomi (masalan: eslatma.txt)" }
-        val etBody = EditText(this).apply {
-            hint = "Matn..."
-            minLines = 4
+
+        val btnPickFile = Button(this).apply { text = "1. Faylni tanlash (majburiy)" }
+        val etName = EditText(this).apply { hint = "2. Fayl nomi (masalan: dark_mod.zip)" }
+        val etList = EditText(this).apply {
+            hint = "3. Pleylist nomi"
+            setText(pendingPlaylistName)
         }
-        container.addView(etName)
-        container.addView(etBody)
+        val btnPickCover = Button(this).apply { text = "4. Rasm qo‘shish (ixtiyoriy)" }
+        val ivPreview = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(180, 180).apply { topMargin = 16 }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+
+        dialogNameInput = etName
+        dialogCoverPreview = ivPreview
+
+        btnPickFile.setOnClickListener { pickFileLauncher.launch("*/*") }
+        btnPickCover.setOnClickListener { pickCoverLauncher.launch("image/*") }
+
+        box.addView(btnPickFile)
+        box.addView(etName)
+        box.addView(etList)
+        box.addView(btnPickCover)
+        box.addView(ivPreview)
 
         AlertDialog.Builder(this)
-            .setTitle("Yangi TXT qayd")
-            .setView(container)
+            .setTitle("Dark Archive’ga yuklash")
+            .setView(box)
             .setPositiveButton("Saqlash") { _, _ ->
-                var rawName = etName.text.toString().trim()
-                if (rawName.isEmpty()) rawName = "qayd_${System.currentTimeMillis()}.txt"
-                if (!rawName.contains(".")) rawName += ".txt"
-                val file = File(archiveDir, rawName)
-                file.writeText(etBody.text.toString())
+                val srcUri = pendingFileUri
+                if (srcUri == null) {
+                    Toast.makeText(this, "Avval fayl tanlang", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val rawName = etName.text.toString().trim()
+                val origExt = queryFileName(srcUri)?.substringAfterLast('.', "") ?: ""
+                val finalName = when {
+                    rawName.isEmpty() -> queryFileName(srcUri) ?: "file_${System.currentTimeMillis()}"
+                    !rawName.contains(".") && origExt.isNotEmpty() -> "$rawName.$origExt"
+                    else -> rawName
+                }
+                val listName = etList.text.toString().trim().ifEmpty { "Barchasi" }
+                playlists.add(listName)
+
+                val dest = File(archiveDir, finalName)
+                contentResolver.openInputStream(srcUri)?.use { input ->
+                    FileOutputStream(dest).use { output -> input.copyTo(output) }
+                }
+
+                pendingCoverUri?.let { coverUri ->
+                    val thumbFile = File(thumbsDir, "${finalName}.jpg")
+                    contentResolver.openInputStream(coverUri)?.use { input ->
+                        val bmp = BitmapFactory.decodeStream(input)
+                        bmp?.let {
+                            FileOutputStream(thumbFile).use { out ->
+                                it.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+                            }
+                        }
+                    }
+                }
+
+                fileToPlaylist[finalName] = listName
+                saveMeta()
+                renderPlaylistChips()
                 refreshFiles()
+                Toast.makeText(this, "Saqlandi: $finalName", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Bekor", null)
             .show()
     }
 
-    private fun showRenameDialog(file: File) {
-        val input = EditText(this).apply { setText(file.name) }
+    private fun showNewPlaylistDialog() {
+        val input = EditText(this).apply { hint = "Pleylist nomi (masalan: Modlar)" }
         AlertDialog.Builder(this)
-            .setTitle("Nomini o‘zgartirish")
+            .setTitle("Yangi pleylist")
             .setView(input)
-            .setPositiveButton("Saqlash") { _, _ ->
-                val newName = input.text.toString().trim()
-                if (newName.isNotEmpty()) {
-                    val target = File(archiveDir, newName)
-                    if (file.renameTo(target)) refreshFiles()
+            .setPositiveButton("Yaratish") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isNotEmpty()) {
+                    playlists.add(name)
+                    selectedPlaylist = name
+                    saveMeta()
+                    renderPlaylistChips()
+                    refreshFiles()
                 }
             }
             .setNegativeButton("Bekor", null)
             .show()
     }
 
+    private fun showAssignPlaylistDialog(file: File) {
+        val list = playlists.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("${file.name} — pleylist tanlang")
+            .setItems(list) { _, which ->
+                fileToPlaylist[file.name] = list[which]
+                saveMeta()
+                refreshFiles()
+            }
+            .show()
+    }
+
+    private fun showApiKeyDialog() {
+        val prefs = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE)
+        val input = EditText(this).apply {
+            hint = "Gemini API key (AIza...)"
+            setText(prefs.getString("gemini_key", "") ?: "")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Google AI (Gemini) API kalit")
+            .setView(input)
+            .setPositiveButton("Saqlash") { _, _ ->
+                prefs.edit().putString("gemini_key", input.text.toString().trim()).apply()
+                Toast.makeText(this, "API kalit saqlandi", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun showGoogleAiDialog() {
+        val prefs = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE)
+        val apiKey = prefs.getString("gemini_key", "")?.trim().orEmpty()
+        if (apiKey.isEmpty()) {
+            showApiKeyDialog()
+            return
+        }
+
+        val input = EditText(this).apply {
+            hint = "Masalan: 'Modlar pleylistidagi faylni top' yoki 'save.txt'"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Google AI orqali qidirish")
+            .setView(input)
+            .setPositiveButton("So‘rash") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isNotEmpty()) askGeminiForFile(apiKey, query)
+            }
+            .setNegativeButton("Bekor", null)
+            .show()
+    }
+
+    private fun askGeminiForFile(apiKey: String, query: String) {
+        val catalog = allFiles.joinToString("\n") { f ->
+            val pl = fileToPlaylist[f.name] ?: "Barchasi"
+            "- file: ${f.name} | playlist: $pl"
+        }
+        val prompt = """
+            Sen Dark Archive fayl ombori yordamchisisan.
+            Foydalanuvchi so'rovi: "$query"
+            Mavjud fayllar va pleylistlar:
+            $catalog
+
+            Eng mos fayl nomini (faqat bitta aniq nomni) va qisqa izohni qaytar.
+            Agar pleylist nomi so'ralgan bo'lsa, o'sha pleylistdagi fayllarni sanab o't.
+        """.trimIndent()
+
+        Toast.makeText(this, "Google AI tekshirmoqda...", Toast.LENGTH_SHORT).show()
+
+        thread {
+            try {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    doOutput = true
+                }
+
+                val body = JSONObject().apply {
+                    put("contents", JSONArray().put(
+                        JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+                    ))
+                }
+
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { it.write(body.toString()) }
+
+                val responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                val answer = JSONObject(responseText)
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    ?: "Javob topilmadi"
+
+                runOnUiThread {
+                    val matched = allFiles.firstOrNull { answer.contains(it.name, ignoreCase = true) }
+                    val builder = AlertDialog.Builder(this)
+                        .setTitle("Google AI natijasi")
+                        .setMessage(answer.trim())
+                        .setPositiveButton("Yopish", null)
+
+                    if (matched != null) {
+                        etSearch.setText(matched.name)
+                        builder.setNeutralButton("Faylni ochish") { _, _ -> openFile(matched) }
+                    }
+                    builder.show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "AI xato: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun renderPlaylistChips() {
+        playlistChips.removeAllViews()
+        tvActivePlaylist.text = "Pleylist: $selectedPlaylist"
+        for (name in playlists) {
+            val chip = Button(this).apply {
+                text = name
+                textSize = 12f
+                setPadding(24, 6, 24, 6)
+                background = getDrawable(if (name == selectedPlaylist) R.drawable.bg_btn_neon else R.drawable.bg_card_dark)
+                setTextColor(getColor(R.color.text_primary))
+                val lp = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 88).apply {
+                    rightMargin = 12
+                }
+                layoutParams = lp
+                setOnClickListener {
+                    selectedPlaylist = name
+                    renderPlaylistChips()
+                    refreshFiles()
+                }
+            }
+            playlistChips.addView(chip)
+        }
+    }
+
+    private fun queryFileName(uri: Uri): String? {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (cursor.moveToFirst() && idx >= 0) return cursor.getString(idx)
+        }
+        return uri.lastPathSegment
+    }
+
     private fun openFile(file: File) {
         val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
-        val ext = file.extension.lowercase(Locale.ROOT)
-        val mime = when (ext) {
+        val mime = when (file.extension.lowercase(Locale.ROOT)) {
             "txt", "log", "json" -> "text/plain"
             "pdf" -> "application/pdf"
             "png" -> "image/png"
@@ -192,25 +415,68 @@ class MainActivity : AppCompatActivity() {
 
     private fun deleteFile(file: File) {
         if (file.delete()) {
-            Toast.makeText(this, "O‘chirildi", Toast.LENGTH_SHORT).show()
+            File(thumbsDir, "${file.name}.jpg").delete()
+            fileToPlaylist.remove(file.name)
+            saveMeta()
             refreshFiles()
+            Toast.makeText(this, "O‘chirildi", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun refreshFiles() {
         allFiles.clear()
         archiveDir.listFiles()?.sortedByDescending { it.lastModified() }?.let { allFiles.addAll(it) }
-        val totalBytes = allFiles.sumOf { it.length() }
         tvFileCount.text = allFiles.size.toString()
-        tvTotalSize.text = formatSize(totalBytes)
+        tvTotalSize.text = formatSize(allFiles.sumOf { it.length() })
         applyFilter(etSearch.text.toString())
     }
 
     private fun applyFilter(query: String) {
         val q = query.trim().lowercase(Locale.ROOT)
-        val filtered = if (q.isEmpty()) allFiles else allFiles.filter { it.name.lowercase(Locale.ROOT).contains(q) }
+        val byList = if (selectedPlaylist == "Barchasi") {
+            allFiles
+        } else {
+            allFiles.filter { (fileToPlaylist[it.name] ?: "Barchasi").equals(selectedPlaylist, ignoreCase = true) }
+        }
+        val filtered = if (q.isEmpty()) {
+            byList
+        } else {
+            byList.filter { f ->
+                val pl = fileToPlaylist[f.name] ?: "Barchasi"
+                f.name.lowercase(Locale.ROOT).contains(q) || pl.lowercase(Locale.ROOT).contains(q)
+            }
+        }
         adapter.submitList(filtered)
         tvEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun loadMeta() {
+        val prefs = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE)
+        val raw = prefs.getString("meta_json", null) ?: return
+        try {
+            val obj = JSONObject(raw)
+            val listArr = obj.optJSONArray("playlists")
+            if (listArr != null) {
+                for (i in 0 until listArr.length()) playlists.add(listArr.getString(i))
+            }
+            val mapObj = obj.optJSONObject("map")
+            if (mapObj != null) {
+                val keys = mapObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    fileToPlaylist[k] = mapObj.getString(k)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveMeta() {
+        val prefs = getSharedPreferences("dark_archive_prefs", Context.MODE_PRIVATE)
+        val obj = JSONObject().apply {
+            put("playlists", JSONArray(playlists.toList()))
+            put("map", JSONObject(fileToPlaylist as Map<*, *>))
+        }
+        prefs.edit().putString("meta_json", obj.toString()).apply()
     }
 
     private fun formatSize(bytes: Long): String {
@@ -222,9 +488,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private class FileAdapter(
+        private val thumbsDir: File,
+        private val playlistMap: Map<String, String>,
         private val onOpen: (File) -> Unit,
+        private val onPlaylist: (File) -> Unit,
         private val onShare: (File) -> Unit,
-        private val onRename: (File) -> Unit,
         private val onDelete: (File) -> Unit
     ) : RecyclerView.Adapter<FileAdapter.VH>() {
 
@@ -237,28 +505,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_file, parent, false)
-            return VH(view)
-        }
+       
 
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val file = items[position]
-            holder.tvName.text = file.name
-            holder.tvMeta.text = "${file.length()} bayt"
-            holder.itemView.setOnClickListener { onOpen(file) }
-            holder.btnShare.setOnClickListener { onShare(file) }
-            holder.btnRename.setOnClickListener { onRename(file) }
-            holder.btnDelete.setOnClickListener { onDelete(file) }
-        }
-
-        override fun getItemCount(): Int = items.size
-
-        class VH(view: View) : RecyclerView.ViewHolder(view) {
-            val tvName: TextView = view.findViewById(R.id.tvFileName)
-            val tvMeta: TextView = view.findViewById(R.id.tvFileMeta)
-            val btnShare: Button = view.findViewById(R.id.btnShare)
-            val btnRename: Button = view.findViewById(R.id.btnRename)
-            val btnDelete: Button = view.findViewById(R.id.btnDelete)
-        }
-    }
-}
+cd ~/DarkArchive && git add . && git commit -m "Add playlists, custom name and optional cover, Google AI search" && git push https://Temur-MC:TOKEN_REMOVED@github.com/Temur-MC/DarkArchive.git main
