@@ -449,7 +449,7 @@ class MainActivity : AppCompatActivity() {
                 f.name.lowercase(Locale.ROOT).contains(q) || pl.lowercase(Locale.ROOT).contains(q)
             }
         }
-        adapter.submitList(filtered)
+        adapter.submitList(filtered.map { f -> ArchiveItem(id = f.absolutePath, title = f.name, uriString = android.net.Uri.fromFile(f).toString()) })
         tvEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
     }
 
