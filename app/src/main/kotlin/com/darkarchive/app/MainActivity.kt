@@ -91,14 +91,17 @@ class MainActivity : AppCompatActivity() {
         val rvFiles = findViewById<RecyclerView>(R.id.rvFiles)
         rvFiles.layoutManager = LinearLayoutManager(this)
 
-        adapter = FileAdapter(
-            thumbsDir = thumbsDir,
-            playlistMap = fileToPlaylist,
-            onOpen = { openFile(it) },
-            onPlaylist = { showAssignPlaylistDialog(it) },
-            onShare = { shareFile(it) },
-            onDelete = { deleteFile(it) }
-        )
+        adapter = FileAdapter(emptyList()) { item ->
+            try {
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                    setDataAndType(android.net.Uri.parse(item.uriString), "*/*")
+                    addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(this, item.title, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
         rvFiles.adapter = adapter
 
         findViewById<Button>(R.id.btnAddFile).setOnClickListener { showImportDialog() }
@@ -486,6 +489,15 @@ class MainActivity : AppCompatActivity() {
         val mb = kb / 1024.0
         return String.format(Locale.US, "%.1f MB", mb)
     }
+
+
+data class ArchiveItem(
+    val id: String,
+    val title: String,
+    val playlist: String = "General",
+    val uriString: String,
+    val coverUriString: String? = null
+)
 
 class FileAdapter(
     private var items: List<ArchiveItem>,
