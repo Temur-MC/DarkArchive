@@ -48,7 +48,7 @@ class FriendsChatDialog : DialogFragment() {
     private lateinit var chatListBox: LinearLayout
     private lateinit var chatScroll: ScrollView
     private lateinit var etMsg: EditText
-    private lateinit var actionHoldBtn: Button
+    private lateinit var sendBtn: Button
 
     private val requestMicPerm = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -238,7 +238,7 @@ class FriendsChatDialog : DialogFragment() {
             })
         }
 
-        actionHoldBtn = Button(ctx).apply {
+        sendBtn = Button(ctx).apply {
             text = ""
             val sendIcon = SendIconDrawable(Color.WHITE).apply {
                 val sz = dp(48)
@@ -263,7 +263,7 @@ class FriendsChatDialog : DialogFragment() {
 
         composer.addView(btnFile)
         composer.addView(etMsg)
-        composer.addView(actionHoldBtn)
+        composer.addView(sendBtn)
         root.addView(composer)
 
         markAllSeen(ctx, selectedFriendId)
@@ -280,16 +280,16 @@ class FriendsChatDialog : DialogFragment() {
     private fun refreshHoldButtonLabel() {
         val hasText = etMsg.text.toString().trim().isNotEmpty()
         val pad = dp(11)
-        val size = actionHoldBtn.layoutParams?.width?.takeIf { it > 0 } ?: dp(48)
+        val size = sendBtn.layoutParams?.width?.takeIf { it > 0 } ?: dp(48)
         val icon: Drawable = when {
             hasText -> SendIconDrawable(Color.WHITE)
             holdModeCam -> CameraIconDrawable(Color.WHITE)
             else -> MicIconDrawable(Color.WHITE)
         }
         icon.setBounds(pad, pad, size - pad, size - pad)
-        actionHoldBtn.text = ""
-        actionHoldBtn.foreground = icon
-        actionHoldBtn.background = bg(
+        sendBtn.text = ""
+        sendBtn.foreground = icon
+        sendBtn.background = bg(
             if (hasText) "#6C3BFF" else "#2A85FF",
             if (hasText) "#936BFF" else "#63A8FF",
             999f
@@ -315,17 +315,17 @@ class FriendsChatDialog : DialogFragment() {
         when (ev.action) {
             MotionEvent.ACTION_DOWN -> {
                 holdTriggered = false
-                pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
+                pendingHoldRunnable?.let { sendBtn.removeCallbacks(it) }
                 val r = Runnable {
                     holdTriggered = true
                     true
                 }
                 pendingHoldRunnable = r
-                actionHoldBtn.postDelayed(r, 260)
+                sendBtn.postDelayed(r, 260)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
+                pendingHoldRunnable?.let { sendBtn.removeCallbacks(it) }
                 pendingHoldRunnable = null
                 if (isRecordingVoice) {
                     stopVoiceHold(ctx)
@@ -413,34 +413,69 @@ class FriendsChatDialog : DialogFragment() {
         return SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(ms))
     }
 
-    private fun showFriendProfileDialog(ctx: Context, friendId: String) {
-        val prof = ProfileVaultManager.loadFriendProfile(ctx, friendId)
-        val status = ProfileVaultManager.friendPresence(ctx, friendId)
-        val blocked = ProfileVaultManager.isBlocked(ctx, friendId)
-        val msg = buildString {
-            append("ID: ${prof.id}\n")
-            append("Username: @${prof.username}\n")
-            append("Nickname: ${prof.nickname}\n")
-            append("Bio: ${prof.bio}\n")
-            append("Tug'ilgan sana: ${prof.birthDate}\n")
-            append("Holat: $status")
+    private fun showFriendProfileDialog(friend: FriendProfile) {
+        val ctx = requireContext()
+        val theme = AppThemeManager.current(ctx)
+        val d = ctx.resources.displayMetrics.density
+        val card = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = AppThemeManager.surfaceDrawable(theme.card, theme.accentStroke, 20f * d, 3)
+            setPadding((20 * d).toInt(), (18 * d).toInt(), (20 * d).toInt(), (18 * d).toInt())
         }
-        AlertDialog.Builder(ctx)
-            .setTitle(prof.nickname.ifEmpty { prof.id })
-            .setMessage(msg)
-            .setPositiveButton(if (blocked) "Blokdan chiqarish" else "Bloklash") { _, _ ->
-                ProfileVaultManager.setBlocked(ctx, friendId, !blocked)
-                Toast.makeText(
-                    ctx,
-                    if (!blocked) "${prof.id} bloklandi" else "${prof.id} blokdan chiqarildi",
-                    Toast.LENGTH_SHORT
-                ).show()
-                renderChat()
+        card.addView(android.widget.TextView(ctx).apply {
+            text = friend.nickname
+            setTextColor(theme.text)
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        })
+        val rows = listOf(
+            "ID: ${friend.id}",
+            "Username: ${friend.username}",
+            "Nickname: ${friend.nickname}",
+            "Bio: ${friend.bio}",
+            "Tug'ilgan sana: ${friend.birthday.ifBlank { "Kiritilmagan" }}",
+            "Holat: ${if (friend.online) "ONLINE" else "OFFLINE"}"
+        )
+        rows.forEach { line ->
+            card.addView(android.widget.TextView(ctx).apply {
+                text = line
+                setTextColor(theme.muted)
+                textSize = 13f
+                setPadding(0, (5 * d).toInt(), 0, 0)
+            })
+        }
+        val actionsRow = android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.END
+            setPadding(0, (16 * d).toInt(), 0, 0)
+        }
+        val btnClose = android.widget.TextView(ctx).apply {
+            text = "YOPISH"
+            setTextColor(theme.text)
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+        }
+        val btnBlock = android.widget.TextView(ctx).apply {
+            text = if (isBlocked(friend.id)) "BLOKDAN CHIQARISH" else "BLOKLASH"
+            setTextColor(theme.accentStroke)
+            setPadding((14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt(), (8 * d).toInt())
+        }
+        val dlg = AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+            .setView(card)
+            .create()
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        btnClose.setOnClickListener { AppThemeManager.animatePressSpring(it) { dlg.dismiss() } }
+        btnBlock.setOnClickListener {
+            AppThemeManager.animatePressSpring(it) {
+                toggleBlockFriend(friend.id)
+                dlg.dismiss()
             }
-            .setNegativeButton("Yopish", null)
-            .show()
+        }
+        actionsRow.addView(btnClose)
+        actionsRow.addView(btnBlock)
+        card.addView(actionsRow)
+        dlg.show()
+        dlg.window?.decorView?.let { AppThemeManager.animateDialogOpen(it) }
     }
-
     private fun renderChat() {
         val ctx = requireContext()
         chatListBox.removeAllViews()

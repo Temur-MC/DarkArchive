@@ -91,6 +91,43 @@ class MainActivity : AppCompatActivity() {
         applyThemeAndLang()
         setContentView(R.layout.activity_main)
 
+        val settingsDock = android.widget.LinearLayout(this).apply {
+            id = android.view.View.generateViewId()
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            val t = AppThemeManager.current(this@MainActivity)
+            background = AppThemeManager.surfaceDrawable(t.card, t.accentStroke, 36f, 2)
+            setPadding(24, 16, 24, 16)
+            addView(android.widget.TextView(this@MainActivity).apply {
+                text = "⚙"
+                setTextColor(t.text)
+                textSize = 20f
+                gravity = android.view.Gravity.CENTER
+            })
+            addView(android.widget.TextView(this@MainActivity).apply {
+                text = when (AppLanguageManager.getLanguage(this@MainActivity)) {
+                    "en" -> "Settings"; "ru" -> "Настройки"; else -> "Sozlamalar"
+                }
+                setTextColor(t.text)
+                textSize = 10f
+                gravity = android.view.Gravity.CENTER
+            })
+            setOnClickListener {
+                AppThemeManager.animatePressSpring(this) {
+                    LanguageSettingsDialog { applyThemeAndLang() }.show(supportFragmentManager, "LanguageSettingsDialog")
+                }
+            }
+        }
+        val lpDock = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
+            setMargins(36, 0, 0, 44)
+        }
+        addContentView(settingsDock, lpDock)
+        settingsDock.bringToFront()
+
         archiveDir = File(filesDir, "archive").apply { mkdirs() }
         thumbsDir = File(filesDir, "thumbs").apply { mkdirs() }
         loadMeta()
