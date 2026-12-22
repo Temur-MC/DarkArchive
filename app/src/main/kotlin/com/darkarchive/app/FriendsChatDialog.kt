@@ -394,7 +394,7 @@ class FriendsChatDialog : DialogFragment() {
         for (i in 0 until arr.length()) {
             val item = arr.optJSONObject(i) ?: continue
             val type = item.optString("type", "TEXT")
-            val text = item.optString("text", "")
+            var text = item.optString("text", "")
             val uriStr = item.optString("uri", "")
             val seen = item.optBoolean("seen", false)
             val check = if (seen) "✓✓" else "✓"
