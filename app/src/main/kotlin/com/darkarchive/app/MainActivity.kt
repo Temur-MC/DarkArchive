@@ -106,6 +106,34 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnAddFile).setOnClickListener { showImportDialog() }
         findViewById<Button>(R.id.btnNewPlaylist).setOnClickListener { showNewPlaylistDialog() }
+        
+        val logoIds = listOf("ivLogo", "imgLogo", "ivArchiveIcon", "archiveIcon", "btnProfile", "ivProfile")
+        var hooked = false
+        for (name in logoIds) {
+            val resId = resources.getIdentifier(name, "id", packageName)
+            if (resId != 0) {
+                findViewById<android.view.View>(resId)?.setOnClickListener { openProfileDialog() }
+                hooked = true
+                break
+            }
+        }
+        if (!hooked) {
+            val rootView = findViewById<android.view.ViewGroup>(android.R.id.content)
+            rootView?.post {
+                fun findFirstImage(v: android.view.View): android.widget.ImageView? {
+                    if (v is android.widget.ImageView) return v
+                    if (v is android.view.ViewGroup) {
+                        for (i in 0 until v.childCount) {
+                            val r = findFirstImage(v.getChildAt(i))
+                            if (r != null) return r
+                        }
+                    }
+                    return null
+                }
+                findFirstImage(rootView)?.setOnClickListener { openProfileDialog() }
+            }
+        }
+
         findViewById<Button>(R.id.btnAskAi).setOnClickListener { showGoogleAiDialog() }
         findViewById<Button>(R.id.btnAiKey).setOnClickListener { showApiKeyDialog() }
 
@@ -535,4 +563,8 @@ class FileAdapter(
         notifyDataSetChanged()
     }
 }
+
+    private fun openProfileDialog() {
+        SocialArchiveDialog().show(supportFragmentManager, "SocialArchiveDialog")
+    }
 }

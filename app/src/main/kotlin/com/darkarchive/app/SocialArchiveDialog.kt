@@ -54,7 +54,7 @@ class SocialArchiveDialog : DialogFragment() {
 
         val active = ProfileVaultManager.currentUser(ctx)
         val profileTv = TextView(ctx).apply {
-            text = if (active == null) "Profil: Kirilmagan"
+            text = if (active == null) "Kirish — Local yoki Google akkaunt"
             else "Profil: ${active.username} (${active.provider}) | ID: ${active.id}"
             setTextColor(Color.WHITE)
             textSize = 14f
