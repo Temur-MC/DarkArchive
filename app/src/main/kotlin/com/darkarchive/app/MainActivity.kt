@@ -140,7 +140,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(android.graphics.Color.WHITE)
             textSize = 12f
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(android.graphics.Color.parseColor("#6C3BFF"))
+                setColor(AppThemeManager.current(this).accent)
                 cornerRadius = 56f
                 setStroke(3, android.graphics.Color.parseColor("#A78BFA"))
             }
