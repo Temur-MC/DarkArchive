@@ -151,7 +151,7 @@ class DarkAiAssistantDialog(
             hint = "Xohlagan savol yozing yoki fayl so‘rang..."
             setHintTextColor(Color.parseColor("#8E86A8"))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#161322"))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#161322")); cornerRadius = 40f; setStroke(2, Color.parseColor("#332952")) }
             setPadding(20, 18, 20, 18)
         }
         root.addView(inputEdit)
@@ -177,7 +177,7 @@ class DarkAiAssistantDialog(
         val sendBtn = Button(requireContext()).apply {
             text = "Yuborish"
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#2A85FF"))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.parseColor("#6C3BFF")); cornerRadius = 999f }
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 val txt = inputEdit.text.toString().trim()

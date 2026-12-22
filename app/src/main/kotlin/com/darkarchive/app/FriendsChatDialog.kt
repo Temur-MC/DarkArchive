@@ -234,10 +234,8 @@ class FriendsChatDialog : DialogFragment() {
                 holdTriggered = false
                 pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
                 val r = Runnable {
-                    if (actionHoldBtn.isPressed) {
-                        holdTriggered = true
-                        if (!holdModeCam) startVoiceHold(ctx) else launchCircleVideo(ctx)
-                    }
+                    holdTriggered = true
+                    if (!holdModeCam) startVoiceHold(ctx) else launchCircleVideo(ctx)
                 }
                 pendingHoldRunnable = r
                 actionHoldBtn.postDelayed(r, 260)
@@ -282,6 +280,15 @@ class FriendsChatDialog : DialogFragment() {
         }
     }
 
+    private fun createRecorder(ctx: Context): MediaRecorder {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            MediaRecorder(ctx)
+        } else {
+            @Suppress("DEPRECATION")
+            MediaRecorder()
+        }
+    }
+
     private fun startVoiceHold(ctx: Context) {
         if (isRecordingVoice) return
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO)
@@ -292,7 +299,7 @@ class FriendsChatDialog : DialogFragment() {
         }
         val dir = ProfileVaultManager.persistentVaultDir(ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST")
         val f = File(dir, "voice_${System.currentTimeMillis()}.m4a")
-        recorder = MediaRecorder().apply {
+        recorder = createRecorder(ctx).apply {
             setAudioSource(MediaRecorder.AudioSource.MIC)
             setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
