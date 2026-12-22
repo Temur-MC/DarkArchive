@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaRecorder
 import android.net.Uri
@@ -126,8 +127,8 @@ class FriendsChatDialog : DialogFragment() {
         }
 
         val btnFile = Button(ctx).apply {
-            text = "📎"
-            setTextColor(Color.WHITE); textSize = 15f
+            text = ""
+            foreground = ClipIconDrawable(Color.WHITE).apply { setBounds(24, 24, 112, 112) }
             background = bg("#1E1833", "#4C3B82", 14f)
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(48)).apply { rightMargin = dp(6) }
             setOnClickListener { pickFile.launch("*/*") }
@@ -149,10 +150,9 @@ class FriendsChatDialog : DialogFragment() {
         }
 
         actionHoldBtn = Button(ctx).apply {
-            text = "🎤"
-            setTextColor(Color.WHITE); textSize = 15f
-            background = bg("#6C3BFF", "#936BFF", 14f)
-            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            text = ""
+            background = bg("#2A85FF", "#5AA2FF", 999f)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             setOnTouchListener { _, ev -> handleComposerTouch(ctx, ev) }
         }
 
@@ -174,11 +174,21 @@ class FriendsChatDialog : DialogFragment() {
 
     private fun refreshHoldButtonLabel() {
         val hasText = etMsg.text.toString().trim().isNotEmpty()
-        actionHoldBtn.text = when {
-            hasText -> "➤"
-            holdModeCam -> "📷"
-            else -> "🎤"
+        val pad = dp(11)
+        val size = actionHoldBtn.layoutParams?.width?.takeIf { it > 0 } ?: dp(48)
+        val icon: Drawable = when {
+            hasText -> SendIconDrawable(Color.WHITE)
+            holdModeCam -> CameraIconDrawable(Color.WHITE)
+            else -> MicIconDrawable(Color.WHITE)
         }
+        icon.setBounds(pad, pad, size - pad, size - pad)
+        actionHoldBtn.text = ""
+        actionHoldBtn.foreground = icon
+        actionHoldBtn.background = bg(
+            if (hasText) "#6C3BFF" else "#2A85FF",
+            if (hasText) "#936BFF" else "#63A8FF",
+            999f
+        )
     }
 
     private fun handleComposerTouch(ctx: Context, ev: MotionEvent): Boolean {
