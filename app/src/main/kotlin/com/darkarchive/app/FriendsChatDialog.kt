@@ -181,7 +181,7 @@ class FriendsChatDialog : DialogFragment() {
                 }
                 setOnClickListener {
                     if (selectedFriendId == id) {
-                        showFriendProfileDialog(ctx, id)
+                        showFriendProfileDialog(id)
                     } else {
                         selectedFriendId = id
                         refreshHeaderState(id, label)
