@@ -181,7 +181,7 @@ class FriendsChatDialog : DialogFragment() {
                 }
                 setOnClickListener {
                     if (selectedFriendId == id) {
-                        showFriendProfileDialog(id)
+                        showFriendProfileDialog((friends.firstOrNull { it.id == id } ?: FriendProfile(id = id, username = id, nickname = "", bio = "", birthday = "", online = false)))
                     } else {
                         selectedFriendId = id
                         refreshHeaderState(id, label)
