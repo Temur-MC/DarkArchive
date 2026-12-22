@@ -173,6 +173,11 @@ class SocialArchiveDialog : DialogFragment() {
         viewer.show()
     }
 
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.decorView?.let { AppThemeManager.animateDialogOpen(it) }
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val d = Dialog(requireContext())
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)

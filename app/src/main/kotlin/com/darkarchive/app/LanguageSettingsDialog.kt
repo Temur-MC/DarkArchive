@@ -32,7 +32,7 @@ class LanguageSettingsDialog : DialogFragment() {
                 text = if (sel) "✓ $lbl" else lbl; setTextColor(if (sel) Color.WHITE else pal.text); textSize = 13f
                 background = AppThemeManager.surfaceDrawable(if (sel) pal.accent else pal.card, if (sel) pal.accentStroke else pal.stroke, dp(12).toFloat())
                 layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (i < 2) rightMargin = dp(6) }
-                setOnClickListener { AppThemeManager.animatePress(this) { AppLanguageManager.setLanguage(ctx, code); dismiss(); requireActivity().recreate() } }
+                setOnClickListener { AppThemeManager.animatePressSpring(this) { AppLanguageManager.setLanguage(ctx, code); dismiss(); requireActivity().recreate() } }
             })
         }
         root.addView(langRow)
@@ -46,11 +46,12 @@ class LanguageSettingsDialog : DialogFragment() {
                 addView(ImageView(ctx).apply { layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) }; setImageDrawable(ThemeSwatchDrawable(t.bg, t.accent, pal.stroke)) })
                 addView(TextView(ctx).apply { text = AppThemeManager.labelFor(t, lang); setTextColor(if (sel) Color.WHITE else pal.text); textSize = 14f; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
                 addView(TextView(ctx).apply { text = if (sel) "✓" else ""; setTextColor(Color.WHITE); textSize = 15f })
-                setOnClickListener { AppThemeManager.animatePress(this) { AppThemeManager.setThemeId(ctx, t.id); dismiss(); requireActivity().recreate() } }
+                setOnClickListener { AppThemeManager.animatePressSpring(this) { AppThemeManager.setThemeId(ctx, t.id); dismiss(); requireActivity().recreate() } }
             }
             root.addView(row)
         }
         val w = (resources.displayMetrics.widthPixels * 0.90).toInt(); val h = (resources.displayMetrics.heightPixels * 0.80).toInt()
+        AppThemeManager.animateDialogOpen(scroll)
         return Dialog(ctx).apply { requestWindowFeature(Window.FEATURE_NO_TITLE); setContentView(scroll, ViewGroup.LayoutParams(w, h)); window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT)); window?.setLayout(w, h) }
     }
 }

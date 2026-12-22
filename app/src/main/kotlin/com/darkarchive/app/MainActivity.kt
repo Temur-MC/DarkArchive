@@ -213,7 +213,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnClearAll).setOnClickListener {
             if (allFiles.isEmpty()) return@setOnClickListener
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
                 .setTitle("Barchasini tozalash")
                 .setMessage("Ombor ichidagi barcha fayllar o‘chirilsinmi?")
                 .setPositiveButton("Ha") { _, _ ->
@@ -273,7 +273,7 @@ class MainActivity : AppCompatActivity() {
         box.addView(btnPickCover)
         box.addView(ivPreview)
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
             .setTitle("Dark Archive’ga yuklash")
             .setView(box)
             .setPositiveButton("Saqlash") { _, _ ->
@@ -321,7 +321,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showNewPlaylistDialog() {
         val input = EditText(this).apply { hint = "Pleylist nomi (masalan: Modlar)" }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
             .setTitle("Yangi pleylist")
             .setView(input)
             .setPositiveButton("Yaratish") { _, _ ->
@@ -340,7 +340,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAssignPlaylistDialog(file: File) {
         val list = playlists.toTypedArray()
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
             .setTitle("${file.name} — pleylist tanlang")
             .setItems(list) { _, which ->
                 fileToPlaylist[file.name] = list[which]
@@ -356,7 +356,7 @@ class MainActivity : AppCompatActivity() {
             hint = "Gemini API key (AIza...)"
             setText(prefs.getString("gemini_key", "") ?: "")
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
             .setTitle("Google AI (Gemini) API kalit")
             .setView(input)
             .setPositiveButton("Saqlash") { _, _ ->
@@ -440,7 +440,7 @@ class MainActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     val matched = allFiles.firstOrNull { answer.contains(it.name, ignoreCase = true) }
-                    val builder = AlertDialog.Builder(this)
+                    val builder = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
                         .setTitle("Google AI natijasi")
                         .setMessage(answer.trim())
                         .setPositiveButton("Yopish", null)
@@ -641,4 +641,96 @@ class FileAdapter(
     private fun openProfileDialog() {
         SocialArchiveDialog().show(supportFragmentManager, "SocialArchiveDialog")
     }
+
+    private fun styleArchiveDialog(
+        dialog: android.app.AlertDialog,
+        titleText: String,
+        bodyContainer: android.widget.LinearLayout,
+        positiveLabel: String,
+        onPositive: () -> Unit
+    ) {
+        val theme = AppThemeManager.current(this)
+        val d = resources.displayMetrics.density
+        val padH = (20 * d).toInt()
+        val padV = (18 * d).toInt()
+
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            background = AppThemeManager.surfaceDrawable(theme.card, theme.accentStroke, 22f * d, 3)
+            setPadding(padH, padV, padH, (14 * d).toInt())
+        }
+
+        root.addView(android.widget.TextView(this).apply {
+            text = titleText
+            setTextColor(theme.text)
+            textSize = 18f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, (12 * d).toInt())
+        })
+
+        // Ichidagi EditText va Button larni mavzuga moslash
+        fun tintChildren(v: android.view.View) {
+            when (v) {
+                is android.widget.EditText -> {
+                    v.setTextColor(theme.text)
+                    v.setHintTextColor(theme.muted)
+                    v.background = AppThemeManager.surfaceDrawable(theme.bg, theme.stroke, 12f * d, 2)
+                    v.setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+                }
+                is android.widget.Button -> {
+                    v.setTextColor(theme.text)
+                    v.background = AppThemeManager.surfaceDrawable(theme.bg, theme.accentStroke, 12f * d, 2)
+                    v.setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+                }
+                is android.view.ViewGroup -> {
+                    for (i in 0 until v.childCount) tintChildren(v.getChildAt(i))
+                }
+            }
+        }
+        tintChildren(bodyContainer)
+
+        root.addView(bodyContainer, android.widget.LinearLayout.LayoutParams(
+            android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+            android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val actions = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.END
+            setPadding(0, (16 * d).toInt(), 0, 0)
+        }
+
+        val btnCancel = android.widget.TextView(this).apply {
+            text = "BEKOR"
+            setTextColor(theme.muted)
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding((14 * d).toInt(), (10 * d).toInt(), (14 * d).toInt(), (10 * d).toInt())
+            setOnClickListener { AppThemeManager.animatePressSpring(it) { dialog.dismiss() } }
+        }
+
+        val btnOk = android.widget.TextView(this).apply {
+            text = positiveLabel
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 13f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            background = AppThemeManager.surfaceDrawable(theme.accent, theme.accentStroke, 12f * d, 2)
+            setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+            setOnClickListener { AppThemeManager.animatePressSpring(it) { onPositive(); dialog.dismiss() } }
+        }
+
+        actions.addView(btnCancel)
+        actions.addView(android.widget.Space(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams((10 * d).toInt(), 1)
+        })
+        actions.addView(btnOk)
+        root.addView(actions)
+
+        dialog.setView(root)
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        dialog.setOnShowListener {
+            dialog.window?.decorView?.let { AppThemeManager.animateDialogOpen(it) }
+        }
+    }
+
 }
