@@ -103,6 +103,11 @@ class FriendsChatDialog : DialogFragment() {
             setStroke(2, Color.parseColor(stroke))
         }
 
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.decorView?.let { AppThemeManager.animateDialogOpen(it) }
+    }
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val d = Dialog(requireContext())
         d.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -110,7 +115,7 @@ class FriendsChatDialog : DialogFragment() {
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            background = bg("#0D0B14", "#2E254B", 20f)
+            background = AppThemeManager.surfaceDrawable(AppThemeManager.current(ctx).bg, AppThemeManager.current(ctx).stroke, dp(20).toFloat(), 3)
             setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
@@ -313,7 +318,7 @@ class FriendsChatDialog : DialogFragment() {
                 pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
                 val r = Runnable {
                     holdTriggered = true
-                    if (!holdModeCam) /* voice disabled */ else /* video disabled */
+                    return
                 }
                 pendingHoldRunnable = r
                 actionHoldBtn.postDelayed(r, 260)
@@ -458,7 +463,7 @@ class FriendsChatDialog : DialogFragment() {
             val msgIndex = i
             val bubble = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                background = bg("#241B3D", "#6C3BFF", 16f)
+                background = AppThemeManager.surfaceDrawable(AppThemeManager.current(ctx).card, AppThemeManager.current(ctx).accent, dp(16).toFloat(), 2)
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
