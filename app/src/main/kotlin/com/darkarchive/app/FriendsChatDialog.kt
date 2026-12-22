@@ -3,16 +3,24 @@ package com.darkarchive.app
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Bundle
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.Window
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.fragment.app.DialogFragment
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 class FriendsChatDialog : DialogFragment() {
@@ -20,26 +28,42 @@ class FriendsChatDialog : DialogFragment() {
     private var selectedFriendId: String = "DA-DEMO01"
     private var recorder: MediaRecorder? = null
     private var voiceFile: File? = null
-    private var pickedUri: Uri? = null
-    private var pickedKind: String = "FILE"
+    private var isRecordingVoice = false
+    private var holdModeCam = false // false = MIC, true = CAM
+
+    private lateinit var chatListBox: LinearLayout
+    private lateinit var chatScroll: ScrollView
+    private lateinit var etMsg: EditText
+    private lateinit var actionHoldBtn: Button
 
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { pickedUri = uri; pickedKind = "FILE"; toast("Fayl biriktirildi") }
-    }
-    private val pickVideo = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) { pickedUri = uri; pickedKind = "VIDEO"; toast("Video biriktirildi") }
-    }
-
-    private fun toast(msg: String) = Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
-
-    private fun bg(fill: String, stroke: String, r: Float = 14f): GradientDrawable {
-        val d = resources.displayMetrics.density
-        return GradientDrawable().apply {
-            setColor(Color.parseColor(fill))
-            cornerRadius = r * d
-            setStroke(2, Color.parseColor(stroke))
+        if (uri != null) {
+            val name = uri.lastPathSegment ?: "fayl"
+            addMessage(requireContext(), "FILE", name, uri.toString(), seen = false)
+            renderChat()
         }
     }
+
+    private val captureVideo = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        if (ok) {
+            val uri = pendingVideoUri
+            if (uri != null) {
+                addMessage(requireContext(), "VIDEO_CIRCLE", "Dumaloq video xabar", uri.toString(), seen = false)
+                renderChat()
+            }
+        }
+    }
+
+    private var pendingVideoUri: Uri? = null
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun bg(fill: String, stroke: String, r: Float = 16f): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(Color.parseColor(fill))
+            cornerRadius = r * resources.displayMetrics.density
+            setStroke(2, Color.parseColor(stroke))
+        }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val d = Dialog(requireContext())
@@ -49,130 +73,294 @@ class FriendsChatDialog : DialogFragment() {
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             background = bg("#0D0B14", "#2E254B", 20f)
-            setPadding(24, 24, 24, 24)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
 
         val activeFriendTv = TextView(ctx).apply {
-            text = "Do'stlar — Chat tanlang"
-            setTextColor(Color.WHITE); textSize = 16f; setPadding(0, 0, 0, 12)
+            text = "Chat: Demo Do'st (DA-DEMO01)"
+            setTextColor(Color.WHITE); textSize = 15f
         }
         root.addView(activeFriendTv)
 
         val friendsBar = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        val friendsScroll = HorizontalScrollView(ctx).apply { addView(friendsBar) }
+        val friendsScroll = HorizontalScrollView(ctx).apply {
+            addView(friendsBar)
+            setPadding(0, dp(8), 0, dp(8))
+        }
         root.addView(friendsScroll)
 
-        val chatLog = TextView(ctx).apply {
-            setTextColor(Color.parseColor("#E6E1F5")); textSize = 13f; setPadding(14, 14, 14, 14)
-        }
-        val msgScroll = ScrollView(ctx).apply {
-            background = bg("#13101D", "#261F3D")
+        chatListBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        chatScroll = ScrollView(ctx).apply {
+            background = bg("#13101D", "#261F3D", 14f)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                topMargin = 12; bottomMargin = 12
+                bottomMargin = dp(10)
             }
-            addView(chatLog)
+            addView(chatListBox)
         }
-        root.addView(msgScroll)
+        root.addView(chatScroll)
 
         val friends = loadFriends(ctx)
         if (friends.isNotEmpty()) selectedFriendId = friends.first().first
         friends.forEach { (id, label) ->
             val chip = Button(ctx).apply {
                 text = label
-                setTextColor(Color.WHITE); textSize = 12f
-                background = bg("#1E1833", "#6C3BFF", 18f)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 92).apply { rightMargin = 10 }
+                setTextColor(Color.WHITE); textSize = 11f
+                background = bg("#1E1833", "#6C3BFF", 16f)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
+                    rightMargin = dp(8)
+                }
                 setOnClickListener {
                     selectedFriendId = id
                     activeFriendTv.text = "Chat: $label ($id)"
-                    chatLog.text = loadChat(ctx, id)
+                    markAllSeen(ctx, id)
+                    renderChat()
                 }
             }
             friendsBar.addView(chip)
         }
-        activeFriendTv.text = "Chat: $selectedFriendId"
-        chatLog.text = loadChat(ctx, selectedFriendId)
 
-        val etMsg = EditText(ctx).apply {
+        val composer = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val btnFile = Button(ctx).apply {
+            text = "📎"
+            setTextColor(Color.WHITE); textSize = 15f
+            background = bg("#1E1833", "#4C3B82", 14f)
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(48)).apply { rightMargin = dp(6) }
+            setOnClickListener { pickFile.launch("*/*") }
+        }
+
+        etMsg = EditText(ctx).apply {
             hint = "Xabar yozing..."
             setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#8A82A6"))
-            background = bg("#161322", "#332952"); setPadding(18, 16, 18, 16)
-        }
-        root.addView(etMsg)
-
-        val row = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 10 }
-        }
-        fun miniBtn(label: String, weight: Float = 1f, onClick: () -> Unit) = Button(ctx).apply {
-            text = label; setTextColor(Color.WHITE); textSize = 11f; maxLines = 1
-            background = bg("#1E1833", "#4C3B82")
-            layoutParams = LinearLayout.LayoutParams(0, 104, weight).apply { rightMargin = 6 }
-            setOnClickListener { onClick() }
+            background = bg("#161322", "#332952", 14f)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) }
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    refreshHoldButtonLabel()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
         }
 
-        row.addView(miniBtn("FAYL") { pickFile.launch("*/*") })
-        row.addView(miniBtn("VIDEO") { pickVideo.launch("video/*") })
-        row.addView(miniBtn("OVOZ") { toggleVoice(ctx, chatLog) })
-        row.addView(Button(ctx).apply {
-            text = "YUBOR"
-            setTextColor(Color.WHITE); textSize = 11f; maxLines = 1
-            background = bg("#6C3BFF", "#936BFF")
-            layoutParams = LinearLayout.LayoutParams(0, 104, 1.15f)
-            setOnClickListener {
-                val me = ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST"
-                val txt = etMsg.text.toString().trim()
-                val media = voiceFile?.name ?: pickedUri?.lastPathSegment ?: ""
-                val kind = when { voiceFile != null -> "VOICE"; pickedUri != null -> pickedKind; else -> "TEXT" }
-                if (txt.isEmpty() && media.isEmpty()) return@setOnClickListener
-                appendChat(ctx, selectedFriendId, "[$kind] $me: ${txt.ifEmpty { media }}")
-                chatLog.text = loadChat(ctx, selectedFriendId)
-                etMsg.setText(""); voiceFile = null; pickedUri = null
-            }
-        })
-        root.addView(row)
+        actionHoldBtn = Button(ctx).apply {
+            text = "🎤"
+            setTextColor(Color.WHITE); textSize = 15f
+            background = bg("#6C3BFF", "#936BFF", 14f)
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(48))
+            setOnTouchListener { _, ev -> handleComposerTouch(ctx, ev) }
+        }
+
+        composer.addView(btnFile)
+        composer.addView(etMsg)
+        composer.addView(actionHoldBtn)
+        root.addView(composer)
+
+        markAllSeen(ctx, selectedFriendId)
+        renderChat()
 
         val w = (resources.displayMetrics.widthPixels * 0.96).toInt()
-        val h = (resources.displayMetrics.heightPixels * 0.88).toInt()
+        val h = (resources.displayMetrics.heightPixels * 0.90).toInt()
         d.setContentView(root, ViewGroup.LayoutParams(w, h))
         d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         d.window?.setLayout(w, h)
         return d
     }
 
-    private fun toggleVoice(ctx: Context, log: TextView) {
-        if (recorder == null) {
-            val f = File(ctx.cacheDir, "voice_${System.currentTimeMillis()}.m4a")
-            recorder = MediaRecorder().apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setOutputFile(f.absolutePath); prepare(); start()
-            }
-            voiceFile = f; toast("Ovoz yozilyapti...")
-        } else {
-            try { recorder?.stop() } catch (_: Exception) {}
-            recorder?.release(); recorder = null
-            appendChat(ctx, selectedFriendId, "[VOICE] Tayyor: ${voiceFile?.name}")
-            log.text = loadChat(ctx, selectedFriendId)
+    private fun refreshHoldButtonLabel() {
+        val hasText = etMsg.text.toString().trim().isNotEmpty()
+        actionHoldBtn.text = when {
+            hasText -> "➤"
+            holdModeCam -> "📷"
+            else -> "🎤"
         }
     }
 
+    private fun handleComposerTouch(ctx: Context, ev: MotionEvent): Boolean {
+        val hasText = etMsg.text.toString().trim().isNotEmpty()
+        if (hasText) {
+            if (ev.action == MotionEvent.ACTION_UP) {
+                val txt = etMsg.text.toString().trim()
+                etMsg.setText("")
+                addMessage(ctx, "TEXT", txt, "", seen = false)
+                renderChat()
+            }
+            return true
+        }
+
+        when (ev.action) {
+            MotionEvent.ACTION_DOWN -> {
+                ev.source // trigger tap vs hold check
+                actionHoldBtn.postDelayed({
+                    if (actionHoldBtn.isPressed) {
+                        if (!holdModeCam) startVoiceHold(ctx) else launchCircleVideo(ctx)
+                    }
+                }, 260)
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (isRecordingVoice) {
+                    stopVoiceHold(ctx)
+                } else if (!actionHoldBtn.hasTransientState()) {
+                    // Qisqa bosish: kamera <-> mikrofon almashadi
+                    holdModeCam = !holdModeCam
+                    refreshHoldButtonLabel()
+                    Toast.makeText(
+                        ctx,
+                        if (holdModeCam) "Kamera rejimi (bosib turing)" else "Mikrofon rejimi (bosib turing)",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun launchCircleVideo(ctx: Context) {
+        val outFile = File(ProfileVaultManager.persistentVaultDir(ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST"), "circle_${System.currentTimeMillis()}.mp4")
+        val uri = Uri.fromFile(outFile)
+        pendingVideoUri = uri
+        try {
+            captureVideo.launch(uri)
+        } catch (_: Exception) {
+            val intent = android.content.Intent(MediaStore.ACTION_VIDEO_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            try { startActivity(intent) } catch (_: Exception) {}
+        }
+    }
+
+    private fun startVoiceHold(ctx: Context) {
+        if (isRecordingVoice) return
+        val dir = ProfileVaultManager.persistentVaultDir(ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST")
+        val f = File(dir, "voice_${System.currentTimeMillis()}.m4a")
+        recorder = MediaRecorder().apply {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setOutputFile(f.absolutePath)
+            prepare()
+            start()
+        }
+        voiceFile = f
+        isRecordingVoice = true
+        Toast.makeText(ctx, "Ovoz yozilyapti...", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopVoiceHold(ctx: Context) {
+        try { recorder?.stop() } catch (_: Exception) {}
+        recorder?.release()
+        recorder = null
+        isRecordingVoice = false
+        val f = voiceFile
+        voiceFile = null
+        if (f != null && f.exists()) {
+            addMessage(ctx, "VOICE", "Ovozli xabar (${f.name})", Uri.fromFile(f).toString(), seen = false)
+            renderChat()
+        }
+    }
+
+    private fun renderChat() {
+        val ctx = requireContext()
+        chatListBox.removeAllViews()
+        val arr = loadMessages(ctx, selectedFriendId)
+        if (arr.length() == 0) {
+            chatListBox.addView(TextView(ctx).apply {
+                text = "Xabarlar yo'q"; setTextColor(Color.parseColor("#8A82A6"))
+            })
+            return
+        }
+
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val type = item.optString("type", "TEXT")
+            val text = item.optString("text", "")
+            val uriStr = item.optString("uri", "")
+            val seen = item.optBoolean("seen", false)
+            val check = if (seen) "✓✓" else "✓"
+
+            val bubble = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                background = bg("#241B3D", "#6C3BFF", 16f)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    gravity = Gravity.END
+                    bottomMargin = dp(8)
+                }
+            }
+
+            if (type == "VIDEO_CIRCLE" && uriStr.isNotEmpty()) {
+                val size = dp(170)
+                val video = VideoView(ctx).apply {
+                    layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        bottomMargin = dp(6)
+                    }
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setOval(0, 0, view.width, view.height)
+                        }
+                    }
+                    clipToOutline = true
+                    setVideoURI(Uri.parse(uriStr))
+                    setOnPreparedListener { mp -> mp.isLooping = true; start() }
+                }
+                bubble.addView(video)
+            }
+
+            val meta = TextView(ctx).apply {
+                this.text = "$text   $check"
+                setTextColor(Color.WHITE)
+                textSize = 13f
+            }
+            bubble.addView(meta)
+            chatListBox.addView(bubble)
+        }
+        chatScroll.post { chatScroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun addMessage(ctx: Context, type: String, text: String, uri: String, seen: Boolean) {
+        val arr = loadMessages(ctx, selectedFriendId)
+        arr.put(JSONObject().apply {
+            put("type", type)
+            put("text", text)
+            put("uri", uri)
+            put("seen", seen)
+        })
+        ctx.getSharedPreferences("dark_social_msgs_$selectedFriendId", Context.MODE_PRIVATE)
+            .edit().putString("items", arr.toString()).apply()
+    }
+
+    private fun markAllSeen(ctx: Context, friendId: String) {
+        val arr = loadMessages(ctx, friendId)
+        for (i in 0 until arr.length()) {
+            arr.optJSONObject(i)?.put("seen", true)
+        }
+        ctx.getSharedPreferences("dark_social_msgs_$friendId", Context.MODE_PRIVATE)
+            .edit().putString("items", arr.toString()).apply()
+    }
+
+    private fun loadMessages(ctx: Context, friendId: String): JSONArray {
+        val raw = ctx.getSharedPreferences("dark_social_msgs_$friendId", Context.MODE_PRIVATE)
+            .getString("items", "[]").orEmpty()
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
     private fun loadFriends(ctx: Context): List<Pair<String, String>> {
-        val set = ctx.getSharedPreferences("dark_social_friends", Context.MODE_PRIVATE).getStringSet("list", emptySet()).orEmpty()
+        val set = ctx.getSharedPreferences("dark_social_friends", Context.MODE_PRIVATE)
+            .getStringSet("list", emptySet()).orEmpty()
         val parsed = set.mapNotNull {
             val p = it.split("|")
             if (p.size >= 2) p[0] to p[1] else null
         }
+        // Demo Do'st sinov uchun vaqtincha saqlanadi
         return parsed.ifEmpty { listOf("DA-DEMO01" to "Demo Do'st") }
     }
-
-    private fun appendChat(ctx: Context, friendId: String, line: String) {
-        val sp = ctx.getSharedPreferences("dark_social_dm_$friendId", Context.MODE_PRIVATE)
-        val prev = sp.getString("log", "").orEmpty()
-        sp.edit().putString("log", "$prev\n$line").apply()
-    }
-
-    private fun loadChat(ctx: Context, friendId: String): String =
-        ctx.getSharedPreferences("dark_social_dm_$friendId", Context.MODE_PRIVATE).getString("log", "Xabarlar yo'q").orEmpty()
 }
