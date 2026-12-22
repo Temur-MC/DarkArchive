@@ -31,6 +31,8 @@ class FriendsChatDialog : DialogFragment() {
     private var voiceFile: File? = null
     private var isRecordingVoice = false
     private var holdModeCam = false // false = MIC, true = CAM
+    private var holdTriggered = false
+    private var pendingHoldRunnable: Runnable? = null
 
     private lateinit var chatListBox: LinearLayout
     private lateinit var chatScroll: ScrollView
@@ -205,19 +207,24 @@ class FriendsChatDialog : DialogFragment() {
 
         when (ev.action) {
             MotionEvent.ACTION_DOWN -> {
-                ev.source // trigger tap vs hold check
-                actionHoldBtn.postDelayed({
+                holdTriggered = false
+                pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
+                val r = Runnable {
                     if (actionHoldBtn.isPressed) {
+                        holdTriggered = true
                         if (!holdModeCam) startVoiceHold(ctx) else launchCircleVideo(ctx)
                     }
-                }, 260)
+                }
+                pendingHoldRunnable = r
+                actionHoldBtn.postDelayed(r, 260)
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
+                pendingHoldRunnable = null
                 if (isRecordingVoice) {
                     stopVoiceHold(ctx)
-                } else if (!actionHoldBtn.hasTransientState()) {
-                    // Qisqa bosish: kamera <-> mikrofon almashadi
+                } else if (!holdTriggered && ev.action == MotionEvent.ACTION_UP) {
                     holdModeCam = !holdModeCam
                     refreshHoldButtonLabel()
                     Toast.makeText(
@@ -226,6 +233,7 @@ class FriendsChatDialog : DialogFragment() {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+                holdTriggered = false
                 return true
             }
         }
