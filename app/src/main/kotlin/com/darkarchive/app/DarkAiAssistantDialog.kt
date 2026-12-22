@@ -177,7 +177,7 @@ class DarkAiAssistantDialog(
         val sendBtn = Button(requireContext()).apply {
             text = "Yuborish"
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#6C3BFF"))
+            setBackgroundColor(Color.parseColor("#2A85FF"))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setOnClickListener {
                 val txt = inputEdit.text.toString().trim()

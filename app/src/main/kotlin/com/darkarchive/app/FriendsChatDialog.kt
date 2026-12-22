@@ -278,7 +278,7 @@ class FriendsChatDialog : DialogFragment() {
             }
             recordVideoResult.launch(intent)
         } catch (_: Exception) {
-            Toast.makeText(ctx, "Kamera ochilmadi", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Kamera ilovasi topilmadi yoki bloklangan", Toast.LENGTH_SHORT).show()
         }
     }
 
