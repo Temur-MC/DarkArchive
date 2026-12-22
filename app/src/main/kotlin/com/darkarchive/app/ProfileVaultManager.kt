@@ -10,18 +10,11 @@ data class UserProfile(
     val id: String,
     val username: String,
     val provider: String, // "LOCAL" yoki "GOOGLE"
-    val passwordHash: String = ""
-)
-
-data class FriendRequestItem(val fromId: String, val fromName: String, val status: String)
-data class ChatMessageItem(
-    val id: String,
-    val senderId: String,
-    val receiverId: String,
-    val type: String, // "TEXT", "FILE", "VOICE", "VIDEO"
-    val content: String,
-    val fileUri: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val passwordHash: String = "",
+    val nickname: String = "",
+    val avatarUri: String = "",
+    val birthDate: String = "",
+    val bio: String = ""
 )
 
 object ProfileVaultManager {
@@ -45,12 +38,39 @@ object ProfileVaultManager {
         return candidate
     }
 
-    // Ilova o'chsa ham saqlanib qolishi uchun tashqi papka
     fun persistentVaultDir(userId: String): File {
         val base = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
         val dir = File(base, "DarkArchive/Vault/$userId")
         if (!dir.exists()) dir.mkdirs()
         return dir
+    }
+
+    private fun readProfileExtras(context: Context, userId: String): Quadruple {
+        val sp = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return Quadruple(
+            sp.getString("nick_$userId", "").orEmpty(),
+            sp.getString("avatar_$userId", "").orEmpty(),
+            sp.getString("birth_$userId", "").orEmpty(),
+            sp.getString("bio_$userId", "").orEmpty()
+        )
+    }
+
+    private data class Quadruple(val nick: String, val avatar: String, val birth: String, val bio: String)
+
+    fun saveProfileDetails(
+        context: Context,
+        userId: String,
+        nickname: String,
+        avatarUri: String,
+        birthDate: String,
+        bio: String
+    ) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("nick_$userId", nickname.trim())
+            .putString("avatar_$userId", avatarUri.trim())
+            .putString("birth_$userId", birthDate.trim())
+            .putString("bio_$userId", bio.trim())
+            .apply()
     }
 
     fun saveLocalAccount(context: Context, username: String, password: String): UserProfile {
@@ -66,7 +86,8 @@ object ProfileVaultManager {
             .putString("active_provider", "LOCAL")
             .apply()
         persistentVaultDir(id)
-        return UserProfile(id, username, "LOCAL", hash)
+        val ex = readProfileExtras(context, id)
+        return UserProfile(id, username, "LOCAL", hash, ex.nick, ex.avatar, ex.birth, ex.bio)
     }
 
     fun loginLocalAccount(context: Context, username: String, password: String): UserProfile? {
@@ -79,7 +100,8 @@ object ProfileVaultManager {
             .putString("active_username", username)
             .putString("active_provider", "LOCAL")
             .apply()
-        return UserProfile(id, username, "LOCAL", savedHash)
+        val ex = readProfileExtras(context, id)
+        return UserProfile(id, username, "LOCAL", savedHash, ex.nick, ex.avatar, ex.birth, ex.bio)
     }
 
     fun loginGoogleAccount(context: Context, emailOrName: String): UserProfile {
@@ -93,7 +115,8 @@ object ProfileVaultManager {
             .putString("active_provider", "GOOGLE")
             .apply()
         persistentVaultDir(id)
-        return UserProfile(id, emailOrName, "GOOGLE")
+        val ex = readProfileExtras(context, id)
+        return UserProfile(id, emailOrName, "GOOGLE", "", ex.nick, ex.avatar, ex.birth, ex.bio)
     }
 
     fun currentUser(context: Context): UserProfile? {
@@ -101,6 +124,32 @@ object ProfileVaultManager {
         val id = prefs.getString("active_user_id", null) ?: return null
         val name = prefs.getString("active_username", "User") ?: "User"
         val provider = prefs.getString("active_provider", "LOCAL") ?: "LOCAL"
-        return UserProfile(id, name, provider)
+        val ex = readProfileExtras(context, id)
+        return UserProfile(id, name, provider, "", ex.nick, ex.avatar, ex.birth, ex.bio)
+    }
+
+    fun isBlocked(context: Context, userId: String): Boolean {
+        val set = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getStringSet("blocked_ids", emptySet()).orEmpty()
+        return set.contains(userId.uppercase())
+    }
+
+    fun setBlocked(context: Context, userId: String, blocked: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val set = prefs.getStringSet("blocked_ids", mutableSetOf())?.toMutableSet() ?: mutableSetOf()
+        val key = userId.uppercase()
+        if (blocked) set.add(key) else set.remove(key)
+        prefs.edit().putStringSet("blocked_ids", set).apply()
+    }
+
+    fun isBlockedByPeer(context: Context, friendId: String): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getBoolean("blocked_by_${friendId.uppercase()}", false)
+    }
+
+    fun friendPresence(context: Context, friendId: String): String {
+        if (isBlocked(context, friendId) || isBlockedByPeer(context, friendId)) return "BLOCKED"
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return prefs.getString("presence_${friendId.uppercase()}", "ONLINE") ?: "ONLINE"
     }
 }

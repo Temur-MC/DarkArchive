@@ -1,5 +1,6 @@
 package com.darkarchive.app
 
+import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
@@ -7,6 +8,7 @@ import android.graphics.Outline
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Bundle
@@ -30,6 +32,12 @@ class FriendsChatDialog : DialogFragment() {
     private var recorder: MediaRecorder? = null
     private var voiceFile: File? = null
     private var isRecordingVoice = false
+    private var mediaPlayer: MediaPlayer? = null
+    private var playingUri: String? = null
+    private var playingBtn: Button? = null
+    private var playingSeek: SeekBar? = null
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var seekRunnable: Runnable? = null
     private var holdModeCam = false // false = MIC, true = CAM
     private var holdTriggered = false
     private var pendingHoldRunnable: Runnable? = null
@@ -129,23 +137,66 @@ class FriendsChatDialog : DialogFragment() {
 
         val friends = loadFriends(ctx)
         if (friends.isNotEmpty()) selectedFriendId = friends.first().first
+        fun refreshHeaderState(id: String, label: String) {
+            val status = ProfileVaultManager.friendPresence(ctx, id)
+            val statusText = when (status) {
+                "ONLINE" -> "Online"
+                "OFFLINE" -> "Offline"
+                else -> "Bloklangan"
+            }
+            activeFriendTv.text = "Chat: $label • $statusText"
+        }
         friends.forEach { (id, label) ->
-            val chip = Button(ctx).apply {
-                text = label
-                setTextColor(Color.WHITE); textSize = 11f
+            val status = ProfileVaultManager.friendPresence(ctx, id)
+            val dotColor = when (status) {
+                "ONLINE" -> "#22C55E"
+                "OFFLINE" -> "#EAB308"
+                else -> "#EF4444"
+            }
+            val chipRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = bg("#1E1833", "#6C3BFF", 16f)
+                setPadding(dp(10), dp(4), dp(12), dp(4))
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply {
                     rightMargin = dp(8)
                 }
                 setOnClickListener {
                     selectedFriendId = id
-                    activeFriendTv.text = "Chat: $label ($id)"
+                    refreshHeaderState(id, label)
                     markAllSeen(ctx, id)
                     renderChat()
                 }
+                setOnLongClickListener {
+                    val nowBlocked = !ProfileVaultManager.isBlocked(ctx, id)
+                    ProfileVaultManager.setBlocked(ctx, id, nowBlocked)
+                    Toast.makeText(
+                        ctx,
+                        if (nowBlocked) "$label bloklandi" else "$label blokdan chiqarildi",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refreshHeaderState(id, label)
+                    renderChat()
+                    true
+                }
             }
-            friendsBar.addView(chip)
+            val dot = View(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { rightMargin = dp(6) }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor(dotColor))
+                }
+            }
+            val tv = TextView(ctx).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 11f
+            }
+            chipRow.addView(dot)
+            chipRow.addView(tv)
+            friendsBar.addView(chipRow)
         }
+        refreshHeaderState(selectedFriendId, friends.firstOrNull()?.second ?: selectedFriendId)
 
         val composer = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -221,6 +272,10 @@ class FriendsChatDialog : DialogFragment() {
         val hasText = etMsg.text.toString().trim().isNotEmpty()
         if (hasText) {
             if (ev.action == MotionEvent.ACTION_UP) {
+                if (ProfileVaultManager.isBlocked(ctx, selectedFriendId) || ProfileVaultManager.isBlockedByPeer(ctx, selectedFriendId)) {
+                    Toast.makeText(ctx, "Bu foydalanuvchi bilan yozishish bloklangan", Toast.LENGTH_SHORT).show()
+                    return true
+                }
                 val txt = etMsg.text.toString().trim()
                 etMsg.setText("")
                 addMessage(ctx, "TEXT", txt, "", seen = false)
@@ -344,6 +399,7 @@ class FriendsChatDialog : DialogFragment() {
             val seen = item.optBoolean("seen", false)
             val check = if (seen) "✓✓" else "✓"
 
+            val msgIndex = i
             val bubble = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 background = bg("#241B3D", "#6C3BFF", 16f)
@@ -354,6 +410,10 @@ class FriendsChatDialog : DialogFragment() {
                 ).apply {
                     gravity = Gravity.END
                     bottomMargin = dp(8)
+                }
+                setOnLongClickListener {
+                    showMessageActionsDialog(ctx, msgIndex, type, text)
+                    true
                 }
             }
 
@@ -374,17 +434,208 @@ class FriendsChatDialog : DialogFragment() {
                     setOnPreparedListener { mp -> mp.isLooping = true; start() }
                 }
                 bubble.addView(video)
+            } else if (type == "VOICE" && uriStr.isNotEmpty()) {
+                val playerRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(dp(220), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                val durationMs = getAudioDurationMs(ctx, uriStr)
+                val btnPlay = Button(ctx).apply {
+                    text = if (playingUri == uriStr && mediaPlayer?.isPlaying == true) "⏸" else "▶"
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    background = bg("#2A85FF", "#63A8FF", 999f)
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { rightMargin = dp(8) }
+                }
+                val seek = SeekBar(ctx).apply {
+                    max = if (durationMs > 0) durationMs else 1000
+                    progress = 0
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val durTv = TextView(ctx).apply {
+                    text = formatDuration(durationMs)
+                    setTextColor(Color.parseColor("#D8D2F0"))
+                    textSize = 11f
+                    setPadding(dp(4), 0, 0, 0)
+                }
+                btnPlay.setOnClickListener {
+                    toggleVoicePlayback(ctx, uriStr, btnPlay, seek, durTv, durationMs)
+                }
+                seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (fromUser && playingUri == uriStr) {
+                            mediaPlayer?.seekTo(progress)
+                        }
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: SeekBar?) {}
+                })
+                playerRow.addView(btnPlay)
+                playerRow.addView(seek)
+                playerRow.addView(durTv)
+                bubble.addView(playerRow)
             }
 
+            val labelText = if (type == "VOICE") "Ovozli xabar" else text
+            val editedTag = if (item.optBoolean("edited", false)) " (tahrirlangan)" else ""
             val meta = TextView(ctx).apply {
-                this.text = "$text   $check"
+                this.text = "$labelText$editedTag   $check"
                 setTextColor(Color.WHITE)
-                textSize = 13f
+                textSize = 12f
+                setOnLongClickListener {
+                    showMessageActionsDialog(ctx, msgIndex, type, text)
+                    true
+                }
             }
             bubble.addView(meta)
             chatListBox.addView(bubble)
         }
         chatScroll.post { chatScroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    }
+
+    private fun getAudioDurationMs(ctx: Context, uriStr: String): Int {
+        return try {
+            val mp = MediaPlayer()
+            mp.setDataSource(ctx, Uri.parse(uriStr))
+            mp.prepare()
+            val d = mp.duration
+            mp.release()
+            d
+        } catch (_: Exception) {
+            0
+        }
+    }
+
+    private fun formatDuration(ms: Int): String {
+        val totalSec = (ms / 1000).coerceAtLeast(0)
+        val m = totalSec / 60
+        val sec = totalSec % 60
+        return "%d:%02d".format(m, sec)
+    }
+
+    private fun stopVoicePlayback() {
+        seekRunnable?.let { uiHandler.removeCallbacks(it) }
+        seekRunnable = null
+        playingBtn?.text = "▶"
+        playingBtn = null
+        playingSeek?.progress = 0
+        playingSeek = null
+        playingUri = null
+        try {
+            mediaPlayer?.stop()
+        } catch (_: Exception) {}
+        mediaPlayer?.release()
+        mediaPlayer = null
+    }
+
+    private fun toggleVoicePlayback(
+        ctx: Context,
+        uriStr: String,
+        btnPlay: Button,
+        seek: SeekBar,
+        durTv: TextView,
+        fallbackDurMs: Int
+    ) {
+        if (playingUri == uriStr && mediaPlayer?.isPlaying == true) {
+            mediaPlayer?.pause()
+            btnPlay.text = "▶"
+            seekRunnable?.let { uiHandler.removeCallbacks(it) }
+            return
+        }
+        if (playingUri == uriStr && mediaPlayer != null) {
+            mediaPlayer?.start()
+            btnPlay.text = "⏸"
+            startSeekLoop(seek, durTv, fallbackDurMs)
+            return
+        }
+        stopVoicePlayback()
+        try {
+            val mp = MediaPlayer().apply {
+                setDataSource(ctx, Uri.parse(uriStr))
+                prepare()
+                start()
+            }
+            mediaPlayer = mp
+            playingUri = uriStr
+            playingBtn = btnPlay
+            playingSeek = seek
+            btnPlay.text = "⏸"
+            val total = if (mp.duration > 0) mp.duration else fallbackDurMs
+            seek.max = if (total > 0) total else 1000
+            mp.setOnCompletionListener {
+                stopVoicePlayback()
+                durTv.text = formatDuration(total)
+            }
+            startSeekLoop(seek, durTv, total)
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "Ovozli xabarni ijro etib bo'lmadi", Toast.LENGTH_SHORT).show()
+            stopVoicePlayback()
+        }
+    }
+
+    private fun startSeekLoop(seek: SeekBar, durTv: TextView, totalMs: Int) {
+        seekRunnable?.let { uiHandler.removeCallbacks(it) }
+        val r = object : Runnable {
+            override fun run() {
+                val mp = mediaPlayer ?: return
+                if (mp.isPlaying) {
+                    val pos = mp.currentPosition
+                    seek.progress = pos
+                    durTv.text = formatDuration((totalMs - pos).coerceAtLeast(0))
+                    uiHandler.postDelayed(this, 150)
+                }
+            }
+        }
+        seekRunnable = r
+        uiHandler.post(r)
+    }
+
+    private fun showMessageActionsDialog(ctx: Context, index: Int, type: String, currentText: String) {
+        val options = if (type == "TEXT") arrayOf("Tahrirlash", "O'chirish") else arrayOf("O'chirish")
+        AlertDialog.Builder(ctx)
+            .setTitle("Xabar amallari")
+            .setItems(options) { _, which ->
+                if (type == "TEXT" && which == 0) {
+                    val input = EditText(ctx).apply { setText(currentText) }
+                    AlertDialog.Builder(ctx)
+                        .setTitle("Xabarni tahrirlash")
+                        .setView(input)
+                        .setPositiveButton("Saqlash") { _, _ ->
+                            val updated = input.text.toString().trim()
+                            if (updated.isNotEmpty()) {
+                                editMessage(ctx, index, updated)
+                                renderChat()
+                            }
+                        }
+                        .setNegativeButton("Bekor", null)
+                        .show()
+                } else {
+                    deleteMessage(ctx, index)
+                    renderChat()
+                }
+            }
+            .show()
+    }
+
+    private fun editMessage(ctx: Context, index: Int, newText: String) {
+        val arr = loadMessages(ctx, selectedFriendId)
+        val obj = arr.optJSONObject(index) ?: return
+        obj.put("text", newText)
+        obj.put("edited", true)
+        ctx.getSharedPreferences("dark_social_msgs_$selectedFriendId", Context.MODE_PRIVATE)
+            .edit().putString("items", arr.toString()).apply()
+    }
+
+    private fun deleteMessage(ctx: Context, index: Int) {
+        val arr = loadMessages(ctx, selectedFriendId)
+        if (index < 0 || index >= arr.length()) return
+        val next = JSONArray()
+        for (i in 0 until arr.length()) {
+            if (i != index) next.put(arr.opt(i))
+        }
+        ctx.getSharedPreferences("dark_social_msgs_$selectedFriendId", Context.MODE_PRIVATE)
+            .edit().putString("items", next.toString()).apply()
     }
 
     private fun addMessage(ctx: Context, type: String, text: String, uri: String, seen: Boolean) {
@@ -423,5 +674,10 @@ class FriendsChatDialog : DialogFragment() {
         }
         // Demo Do'st sinov uchun vaqtincha saqlanadi
         return parsed.ifEmpty { listOf("DA-DEMO01" to "Demo Do'st") }
+    }
+
+    override fun onDismiss(dialog: android.content.DialogInterface) {
+        stopVoicePlayback()
+        super.onDismiss(dialog)
     }
 }
