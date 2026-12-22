@@ -318,7 +318,7 @@ class FriendsChatDialog : DialogFragment() {
                 pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
                 val r = Runnable {
                     holdTriggered = true
-                    return@setOnTouchListener true
+                    return@OnTouchListener true
                 }
                 pendingHoldRunnable = r
                 actionHoldBtn.postDelayed(r, 260)
