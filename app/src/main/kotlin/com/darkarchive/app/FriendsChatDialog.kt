@@ -39,6 +39,30 @@ class FriendsChatDialog : DialogFragment() {
     private lateinit var etMsg: EditText
     private lateinit var actionHoldBtn: Button
 
+    private val requestMicPerm = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startVoiceHold(requireContext())
+        else Toast.makeText(requireContext(), "Mikrofon ruxsati berilmadi", Toast.LENGTH_SHORT).show()
+    }
+
+    private val requestCamPerm = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) launchCircleVideo(requireContext())
+        else Toast.makeText(requireContext(), "Kamera ruxsati berilmadi", Toast.LENGTH_SHORT).show()
+    }
+
+    private val recordVideoResult = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val uri = res.data?.data
+        if (uri != null) {
+            addMessage(requireContext(), "VIDEO_CIRCLE", "Dumaloq video xabar", uri.toString(), seen = false)
+            renderChat()
+        }
+    }
+
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val name = uri.lastPathSegment ?: "fayl"
@@ -241,19 +265,31 @@ class FriendsChatDialog : DialogFragment() {
     }
 
     private fun launchCircleVideo(ctx: Context) {
-        val outFile = File(ProfileVaultManager.persistentVaultDir(ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST"), "circle_${System.currentTimeMillis()}.mp4")
-        val uri = Uri.fromFile(outFile)
-        pendingVideoUri = uri
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestCamPerm.launch(android.Manifest.permission.CAMERA)
+            return
+        }
         try {
-            captureVideo.launch(uri)
+            val intent = android.content.Intent(MediaStore.ACTION_VIDEO_CAPTURE).apply {
+                putExtra(MediaStore.EXTRA_VIDEO_QUALITY, 0)
+                putExtra(MediaStore.EXTRA_DURATION_LIMIT, 60)
+            }
+            recordVideoResult.launch(intent)
         } catch (_: Exception) {
-            val intent = android.content.Intent(MediaStore.ACTION_VIDEO_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
-            try { startActivity(intent) } catch (_: Exception) {}
+            Toast.makeText(ctx, "Kamera ochilmadi", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun startVoiceHold(ctx: Context) {
         if (isRecordingVoice) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.RECORD_AUDIO)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestMicPerm.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
         val dir = ProfileVaultManager.persistentVaultDir(ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST")
         val f = File(dir, "voice_${System.currentTimeMillis()}.m4a")
         recorder = MediaRecorder().apply {
