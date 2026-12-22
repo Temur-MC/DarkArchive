@@ -29,6 +29,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+
+data class FriendProfile(
+    val id: String,
+    val username: String,
+    val nickname: String,
+    val bio: String,
+    val birthday: String = "",
+    val online: Boolean = true
+)
+
 class FriendsChatDialog : DialogFragment() {
 
     private var selectedFriendId: String = "DA-DEMO01"
@@ -411,6 +421,16 @@ class FriendsChatDialog : DialogFragment() {
     private fun formatStamp(ms: Long): String {
         if (ms <= 0L) return ""
         return SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(ms))
+    }
+
+    
+    private fun blockedPrefs() = requireContext().getSharedPreferences("dark_chat_prefs", android.content.Context.MODE_PRIVATE)
+    private fun isBlocked(id: String): Boolean =
+        blockedPrefs().getStringSet("blocked_ids", emptySet())?.contains(id) == true
+    private fun toggleBlockFriend(id: String) {
+        val set = blockedPrefs().getStringSet("blocked_ids", emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (!set.add(id)) set.remove(id)
+        blockedPrefs().edit().putStringSet("blocked_ids", set).apply()
     }
 
     private fun showFriendProfileDialog(friend: FriendProfile) {

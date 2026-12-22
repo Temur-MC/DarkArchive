@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity() {
             })
             setOnClickListener {
                 AppThemeManager.animatePressSpring(this) {
-                    LanguageSettingsDialog { applyThemeAndLang() }.show(supportFragmentManager, "LanguageSettingsDialog")
+                    LanguageSettingsDialog().show(supportFragmentManager, "LanguageSettingsDialog")
                 }
             }
         }
