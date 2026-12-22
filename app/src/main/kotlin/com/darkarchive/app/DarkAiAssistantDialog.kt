@@ -79,6 +79,7 @@ class DarkAiAssistantDialog(
         }
     }
 
+    // Lang: AppLanguageManager.aiSystemPrompt(requireContext())
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val dialog = Dialog(requireContext())
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)

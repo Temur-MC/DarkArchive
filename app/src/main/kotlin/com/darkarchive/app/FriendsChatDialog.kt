@@ -235,9 +235,25 @@ class FriendsChatDialog : DialogFragment() {
 
         actionHoldBtn = Button(ctx).apply {
             text = ""
-            background = bg("#2A85FF", "#5AA2FF", 999f)
+            val sendIcon = SendIconDrawable(Color.WHITE).apply {
+                val sz = dp(48)
+                val pad = dp(11)
+                setBounds(pad, pad, sz - pad, sz - pad)
+            }
+            foreground = sendIcon
+            background = bg("#6C3BFF", "#936BFF", 999f)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            setOnTouchListener { _, ev -> handleComposerTouch(ctx, ev) }
+            setOnClickListener {
+                if (ProfileVaultManager.isBlocked(ctx, selectedFriendId) || ProfileVaultManager.isBlockedByPeer(ctx, selectedFriendId)) {
+                    Toast.makeText(ctx, "Bloklangan", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val txt = etMsg.text.toString().trim()
+                if (txt.isEmpty()) return@setOnClickListener
+                etMsg.setText("")
+                addMessage(ctx, "TEXT", txt, "", seen = false)
+                renderChat()
+            }
         }
 
         composer.addView(btnFile)
@@ -297,7 +313,7 @@ class FriendsChatDialog : DialogFragment() {
                 pendingHoldRunnable?.let { actionHoldBtn.removeCallbacks(it) }
                 val r = Runnable {
                     holdTriggered = true
-                    if (!holdModeCam) startVoiceHold(ctx) else launchCircleVideo(ctx)
+                    if (!holdModeCam) /* voice disabled */ else /* video disabled */
                 }
                 pendingHoldRunnable = r
                 actionHoldBtn.postDelayed(r, 260)

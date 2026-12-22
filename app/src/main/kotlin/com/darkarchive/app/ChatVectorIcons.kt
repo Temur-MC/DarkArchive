@@ -116,3 +116,37 @@ class SendIconDrawable(private val color: Int = Color.WHITE) : Drawable() {
     override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
     @Deprecated("Deprecated") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
+
+class GearIconDrawable(private val color: Int = Color.WHITE) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    override fun draw(c: Canvas) {
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        val cx = w / 2f
+        val cy = h / 2f
+        val rOuter = minOf(w, h) * 0.24f
+        val rInner = minOf(w, h) * 0.10f
+        p.strokeWidth = (minOf(w, h) * 0.085f).coerceAtLeast(2f)
+
+        c.drawCircle(cx, cy, rOuter, p)
+        c.drawCircle(cx, cy, rInner, p)
+        for (i in 0 until 8) {
+            val angle = Math.toRadians((i * 45).toDouble())
+            val x1 = cx + (Math.cos(angle) * (rOuter + p.strokeWidth * 0.4f)).toFloat()
+            val y1 = cy + (Math.sin(angle) * (rOuter + p.strokeWidth * 0.4f)).toFloat()
+            val x2 = cx + (Math.cos(angle) * (rOuter + p.strokeWidth * 1.5f)).toFloat()
+            val y2 = cy + (Math.sin(angle) * (rOuter + p.strokeWidth * 1.5f)).toFloat()
+            c.drawLine(x1, y1, x2, y2, p)
+        }
+    }
+
+    override fun setAlpha(a: Int) { p.alpha = a }
+    override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
+    @Deprecated("Deprecated") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
