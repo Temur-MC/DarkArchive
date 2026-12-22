@@ -134,6 +134,29 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        
+        val fabChat = android.widget.Button(this).apply {
+            text = "CHAT"
+            setTextColor(android.graphics.Color.WHITE)
+            textSize = 12f
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.parseColor("#6C3BFF"))
+                cornerRadius = 56f
+                setStroke(3, android.graphics.Color.parseColor("#A78BFA"))
+            }
+            setOnClickListener {
+                FriendsChatDialog().show(supportFragmentManager, "FriendsChatDialog")
+            }
+        }
+        val lp = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+            132
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+            setMargins(0, 0, 42, 56)
+        }
+        addContentView(fabChat, lp)
+
         findViewById<Button>(R.id.btnAskAi).setOnClickListener { showGoogleAiDialog() }
         findViewById<Button>(R.id.btnAiKey).setOnClickListener { showApiKeyDialog() }
 
