@@ -25,6 +25,9 @@ import androidx.fragment.app.DialogFragment
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class FriendsChatDialog : DialogFragment() {
 
@@ -380,6 +383,39 @@ class FriendsChatDialog : DialogFragment() {
         }
     }
 
+    private fun formatStamp(ms: Long): String {
+        if (ms <= 0L) return ""
+        return SimpleDateFormat("dd.MM HH:mm", Locale.getDefault()).format(Date(ms))
+    }
+
+    private fun showFriendProfileDialog(ctx: Context, friendId: String) {
+        val prof = ProfileVaultManager.loadFriendProfile(ctx, friendId)
+        val status = ProfileVaultManager.friendPresence(ctx, friendId)
+        val blocked = ProfileVaultManager.isBlocked(ctx, friendId)
+        val msg = buildString {
+            append("ID: ${prof.id}\n")
+            append("Username: @${prof.username}\n")
+            append("Nickname: ${prof.nickname}\n")
+            append("Bio: ${prof.bio}\n")
+            append("Tug'ilgan sana: ${prof.birthDate}\n")
+            append("Holat: $status")
+        }
+        AlertDialog.Builder(ctx)
+            .setTitle(prof.nickname.ifEmpty { prof.id })
+            .setMessage(msg)
+            .setPositiveButton(if (blocked) "Blokdan chiqarish" else "Bloklash") { _, _ ->
+                ProfileVaultManager.setBlocked(ctx, friendId, !blocked)
+                Toast.makeText(
+                    ctx,
+                    if (!blocked) "${prof.id} bloklandi" else "${prof.id} blokdan chiqarildi",
+                    Toast.LENGTH_SHORT
+                ).show()
+                renderChat()
+            }
+            .setNegativeButton("Yopish", null)
+            .show()
+    }
+
     private fun renderChat() {
         val ctx = requireContext()
         chatListBox.removeAllViews()
@@ -640,11 +676,14 @@ class FriendsChatDialog : DialogFragment() {
 
     private fun addMessage(ctx: Context, type: String, text: String, uri: String, seen: Boolean) {
         val arr = loadMessages(ctx, selectedFriendId)
+        val now = System.currentTimeMillis()
         arr.put(JSONObject().apply {
             put("type", type)
             put("text", text)
             put("uri", uri)
             put("seen", seen)
+            put("sentAt", now)
+            put("readAt", if (seen) now else 0L)
         })
         ctx.getSharedPreferences("dark_social_msgs_$selectedFriendId", Context.MODE_PRIVATE)
             .edit().putString("items", arr.toString()).apply()
@@ -652,8 +691,13 @@ class FriendsChatDialog : DialogFragment() {
 
     private fun markAllSeen(ctx: Context, friendId: String) {
         val arr = loadMessages(ctx, friendId)
+        val now = System.currentTimeMillis()
         for (i in 0 until arr.length()) {
-            arr.optJSONObject(i)?.put("seen", true)
+            val obj = arr.optJSONObject(i) ?: continue
+            if (!obj.optBoolean("seen", false)) {
+                obj.put("seen", true)
+                obj.put("readAt", now)
+            }
         }
         ctx.getSharedPreferences("dark_social_msgs_$friendId", Context.MODE_PRIVATE)
             .edit().putString("items", arr.toString()).apply()
