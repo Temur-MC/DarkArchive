@@ -76,3 +76,70 @@ class ThemeSwatchDrawable(private val a: Int, private val b: Int, private val bo
     override fun setColorFilter(cf: ColorFilter?) { p.colorFilter = cf }
     @Deprecated("Deprecated") override fun getOpacity() = PixelFormat.TRANSLUCENT
 }
+
+    fun animateDialogOpen(view: View) {
+        view.alpha = 0f
+        view.scaleX = 0.94f
+        view.scaleY = 0.94f
+        view.animate()
+            .alpha(1f)
+            .scaleX(1f)
+            .scaleY(1f)
+            .setDuration(190)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    fun animatePressSpring(view: View, onEnd: (() -> Unit)? = null) {
+        view.animate().cancel()
+        view.animate()
+            .scaleX(0.93f)
+            .scaleY(0.93f)
+            .alpha(0.86f)
+            .setDuration(75)
+            .withEndAction {
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .alpha(1f)
+                    .setDuration(170)
+                    .setInterpolator(android.view.animation.OvershootInterpolator(1.35f))
+                    .withEndAction { onEnd?.invoke() }
+                    .start()
+            }
+            .start()
+    }
+
+    fun iconCaptionTile(
+        ctx: Context,
+        icon: Drawable,
+        caption: String,
+        bgFill: Int,
+        border: Int,
+        textColor: Int,
+        heightDp: Int = 66,
+        onClick: () -> Unit
+    ): android.widget.LinearLayout {
+        val d = ctx.resources.displayMetrics.density
+        return android.widget.LinearLayout(ctx).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            background = surfaceDrawable(bgFill, border, 14f * d, 2)
+            setPadding((6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt())
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, (heightDp * d).toInt(), 1f)
+            addView(android.widget.ImageView(ctx).apply {
+                layoutParams = android.widget.LinearLayout.LayoutParams((22 * d).toInt(), (22 * d).toInt()).apply {
+                    bottomMargin = (4 * d).toInt()
+                }
+                setImageDrawable(icon)
+            })
+            addView(android.widget.TextView(ctx).apply {
+                text = caption
+                setTextColor(textColor)
+                textSize = 10f
+                gravity = android.view.Gravity.CENTER
+                maxLines = 1
+            })
+            setOnClickListener { animatePressSpring(this, onClick) }
+        }
+    }

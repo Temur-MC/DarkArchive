@@ -73,8 +73,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    
+    private fun applyThemeAndLang() {
+        val theme = AppThemeManager.current(this)
+        window.decorView.setBackgroundColor(theme.bg)
+        findViewById<android.view.View>(android.R.id.content)?.setBackgroundColor(theme.bg)
+        val lang = AppLanguageManager.getLanguage(this)
+        findViewById<android.widget.Button>(R.id.btnAskAi)?.text = when (lang) {
+            "en" -> "GOOGLE AI"
+            "ru" -> "GOOGLE AI"
+            else -> "GOOGLE AI"
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyThemeAndLang()
         setContentView(R.layout.activity_main)
 
         archiveDir = File(filesDir, "archive").apply { mkdirs() }
@@ -140,7 +154,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(android.graphics.Color.WHITE)
             textSize = 12f
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(AppThemeManager.current(this).accent)
+                setColor(AppThemeManager.current(this@MainActivity).accent)
                 cornerRadius = 56f
                 setStroke(3, android.graphics.Color.parseColor("#A78BFA"))
             }
