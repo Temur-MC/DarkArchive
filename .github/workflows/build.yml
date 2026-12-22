@@ -23,23 +23,17 @@ jobs:
           gradle-version: '8.4'
 
       - name: Build Debug APK
-        run: |
-          for i in 1 2 3; do
-            gradle assembleDebug --refresh-dependencies && break
-            echo "Retry $i after 429/rate-limit..."
-            sleep $((i * 15))
-          done
+        run: gradle :app:assembleDebug --rerun-tasks --stacktrace
 
       - name: List generated APKs
         run: |
+          ls -la app/build || true
           ls -la app/build/outputs || true
-          find . -maxdepth 6 -type f -name "*.apk" -print || true
+          find . -name "*.apk" -o -name "*.aab" || true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DarkArchive-APK
-          path: |
-            **/build/outputs/apk/**/*.apk
-            !**/intermediates/**
-          if-no-files-found: warn
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
