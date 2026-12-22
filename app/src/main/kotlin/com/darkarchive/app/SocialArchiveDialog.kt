@@ -125,29 +125,45 @@ class SocialArchiveDialog : DialogFragment() {
             setTextColor(Color.WHITE); textSize = 20f
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener {
-                val items = arrayOf("Galereyaga saqlash", "O'chirish")
-                AlertDialog.Builder(ctx)
-                    .setItems(items) { _, which ->
-                        when (which) {
-                            0 -> {
-                                val ok = ProfileVaultManager.saveImageToGallery(ctx, currentAvatarPath)
-                                Toast.makeText(
-                                    ctx,
-                                    if (ok) "Galereyaga saqlandi" else "Saqlashda xato",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                            1 -> {
-                                val ownerId = ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST"
-                                ProfileVaultManager.clearAvatar(ctx, ownerId)
-                                currentAvatarPath = ""
-                                refreshAvatarView()
-                                viewer.dismiss()
-                                Toast.makeText(ctx, "Rasm o'chirildi", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                val md = Dialog(ctx)
+                md.requestWindowFeature(Window.FEATURE_NO_TITLE)
+                val box = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = bg("#161322", "#3B2F63", 16f)
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                }
+                val btnSaveGal = Button(ctx).apply {
+                    text = "Galereyaga saqlash"
+                    setTextColor(Color.WHITE); gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    background = bg("#1E1833", "#332952", 12f)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { bottomMargin = dp(8) }
+                    setOnClickListener {
+                        md.dismiss()
+                        val ok = ProfileVaultManager.saveImageToGallery(ctx, currentAvatarPath)
+                        Toast.makeText(ctx, if (ok) "Galereyaga saqlandi" else "Saqlashda xato", Toast.LENGTH_SHORT).show()
                     }
-                    .show()
+                }
+                val btnDel = Button(ctx).apply {
+                    text = "O'chirish"
+                    setTextColor(Color.parseColor("#FF6B81")); gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    background = bg("#1E1833", "#332952", 12f)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46))
+                    setOnClickListener {
+                        md.dismiss()
+                        val ownerId = ProfileVaultManager.currentUser(ctx)?.id ?: "GUEST"
+                        ProfileVaultManager.clearAvatar(ctx, ownerId)
+                        currentAvatarPath = ""
+                        refreshAvatarView()
+                        viewer.dismiss()
+                        Toast.makeText(ctx, "Rasm o'chirildi", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                box.addView(btnSaveGal); box.addView(btnDel)
+                val mw = (resources.displayMetrics.widthPixels * 0.72).toInt()
+                md.setContentView(box, ViewGroup.LayoutParams(mw, ViewGroup.LayoutParams.WRAP_CONTENT))
+                md.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                md.window?.setLayout(mw, ViewGroup.LayoutParams.WRAP_CONTENT)
+                md.show()
             }
         }
         topBar.addView(btnBack); topBar.addView(spacer); topBar.addView(btnMenu)

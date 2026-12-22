@@ -165,10 +165,14 @@ class FriendsChatDialog : DialogFragment() {
                     rightMargin = dp(8)
                 }
                 setOnClickListener {
-                    selectedFriendId = id
-                    refreshHeaderState(id, label)
-                    markAllSeen(ctx, id)
-                    renderChat()
+                    if (selectedFriendId == id) {
+                        showFriendProfileDialog(ctx, id)
+                    } else {
+                        selectedFriendId = id
+                        refreshHeaderState(id, label)
+                        markAllSeen(ctx, id)
+                        renderChat()
+                    }
                 }
                 setOnLongClickListener {
                     val nowBlocked = !ProfileVaultManager.isBlocked(ctx, id)
@@ -629,29 +633,97 @@ class FriendsChatDialog : DialogFragment() {
 
     private fun showMessageActionsDialog(ctx: Context, index: Int, type: String, currentText: String) {
         val options = if (type == "TEXT") arrayOf("Tahrirlash", "O'chirish") else arrayOf("O'chirish")
-        AlertDialog.Builder(ctx)
-            .setTitle("Xabar amallari")
-            .setItems(options) { _, which ->
-                if (type == "TEXT" && which == 0) {
-                    val input = EditText(ctx).apply { setText(currentText) }
-                    AlertDialog.Builder(ctx)
-                        .setTitle("Xabarni tahrirlash")
-                        .setView(input)
-                        .setPositiveButton("Saqlash") { _, _ ->
-                            val updated = input.text.toString().trim()
-                            if (updated.isNotEmpty()) {
-                                editMessage(ctx, index, updated)
-                                renderChat()
-                            }
-                        }
-                        .setNegativeButton("Bekor", null)
-                        .show()
-                } else {
-                    deleteMessage(ctx, index)
-                    renderChat()
+        val d = Dialog(ctx)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg("#161322", "#3B2F63", 18f)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        box.addView(TextView(ctx).apply {
+            text = "Xabar amallari"
+            setTextColor(Color.WHITE); textSize = 16f
+            setPadding(0, 0, 0, dp(10))
+        })
+        options.forEachIndexed { idx, label ->
+            val btn = Button(ctx).apply {
+                text = label
+                setTextColor(if (label == "O'chirish") Color.parseColor("#FF6B81") else Color.WHITE)
+                textSize = 14f
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                background = bg("#1E1833", "#332952", 12f)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                    bottomMargin = dp(8)
+                }
+                setOnClickListener {
+                    d.dismiss()
+                    if (type == "TEXT" && idx == 0) {
+                        showEditMessageDialog(ctx, index, currentText)
+                    } else {
+                        deleteMessage(ctx, index)
+                        renderChat()
+                    }
                 }
             }
-            .show()
+            box.addView(btn)
+        }
+        val w = (resources.displayMetrics.widthPixels * 0.84).toInt()
+        d.setContentView(box, ViewGroup.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.show()
+    }
+
+    private fun showEditMessageDialog(ctx: Context, index: Int, currentText: String) {
+        val d = Dialog(ctx)
+        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = bg("#161322", "#3B2F63", 18f)
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        box.addView(TextView(ctx).apply {
+            text = "Xabarni tahrirlash"
+            setTextColor(Color.WHITE); textSize = 16f
+            setPadding(0, 0, 0, dp(10))
+        })
+        val input = EditText(ctx).apply {
+            setText(currentText)
+            setTextColor(Color.WHITE)
+            background = bg("#0D0B14", "#6C3BFF", 12f)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        box.addView(input)
+        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        val btnCancel = Button(ctx).apply {
+            text = "BEKOR"; setTextColor(Color.parseColor("#B8B0D8"))
+            background = bg("#1E1833", "#332952", 12f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply { rightMargin = dp(8) }
+            setOnClickListener { d.dismiss() }
+        }
+        val btnSave = Button(ctx).apply {
+            text = "SAQLASH"; setTextColor(Color.WHITE)
+            background = bg("#6C3BFF", "#936BFF", 12f)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42))
+            setOnClickListener {
+                val updated = input.text.toString().trim()
+                if (updated.isNotEmpty()) {
+                    editMessage(ctx, index, updated)
+                    renderChat()
+                }
+                d.dismiss()
+            }
+        }
+        row.addView(btnCancel); row.addView(btnSave)
+        box.addView(row)
+        val w = (resources.displayMetrics.widthPixels * 0.88).toInt()
+        d.setContentView(box, ViewGroup.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT))
+        d.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        d.window?.setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
+        d.show()
     }
 
     private fun editMessage(ctx: Context, index: Int, newText: String) {
